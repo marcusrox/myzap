@@ -1,0 +1,69 @@
+import React, { useEffect, useState, type FormEvent } from 'react';
+import { createRoot } from 'react-dom/client';
+import type { PublicAccount, PublicUser } from '@myzap/contracts';
+import './style.css';
+import { api } from './api.js';
+import { ConnectionPanel } from './ConnectionPanel.js';
+
+const fragment = new URLSearchParams(location.hash.slice(1));
+const initialInvite = fragment.get('invite');
+if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+
+function App() {
+  const [invite, setInvite] = useState(initialInvite);
+  const [user, setUser] = useState<PublicUser | null>(null);
+  const [accounts, setAccounts] = useState<PublicAccount[]>([]);
+  const [email, setEmail] = useState(''); const [password, setPassword] = useState('');
+  const [error, setError] = useState(''); const [notice, setNotice] = useState('');
+  const [loading, setLoading] = useState(true); const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let active = true;
+    api<{ user: PublicUser }>('/auth/me').then(async result => {
+      const data = await api<{ accounts: PublicAccount[] }>('/accounts');
+      if (active) { setUser(result.user); setAccounts(data.accounts); }
+    }).catch(() => {}).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
+  async function submit(event: FormEvent) {
+    event.preventDefault(); if (busy) return;
+    setBusy(true); setError(''); setNotice('');
+    try {
+      if (invite) {
+        await api('/auth/register', { token: invite, password });
+        setInvite(null); setPassword(''); setNotice('Cadastro concluído. Entre com seu email e senha.');
+      } else {
+        const result = await api<{ user: PublicUser }>('/auth/login', { email, password });
+        setPassword('');
+        const data = await api<{ accounts: PublicAccount[] }>('/accounts');
+        setAccounts(data.accounts); setUser(result.user);
+      }
+    } catch (e) { setError(e instanceof Error ? e.message : 'Não foi possível concluir.'); }
+    finally { setBusy(false); }
+  }
+  async function logout() {
+    setBusy(true); setError('');
+    try {
+      await api('/auth/logout', {}); setUser(null); setAccounts([]); setEmail(''); setPassword(''); setInvite(null); setNotice('');
+    } catch { setError('Não foi possível sair. Tente novamente.'); }
+    finally { setBusy(false); }
+  }
+  return <main className="shell"><header><div className="brand">m<span>z</span></div><p className="eyebrow">MYZAP</p><h1>Sua outra conta.<br/><span>Seu jeito de conversar.</span></h1><p className="intro">Um espaço para acompanhar suas conversas no celular.</p></header>
+    <section className="card" aria-busy={loading || busy}>
+      {loading ? <p role="status">Carregando…</p> : user ? <>
+        <div className="section-heading"><div><p className="eyebrow">SEU ESPAÇO</p><h2>Minhas contas</h2></div><button className="secondary" onClick={logout} disabled={busy}>Sair</button></div>
+        <p className="identity">{user.email}</p>
+        <ConnectionPanel accounts={accounts}/>
+      </> : <>
+        <p className="eyebrow">{invite ? 'VOCÊ RECEBEU UM CONVITE' : 'BEM-VINDO DE VOLTA'}</p><h2>{invite ? 'Crie sua senha' : 'Entre no MyZap'}</h2>
+        <p className="hint">{invite ? 'Use entre 12 e 128 caracteres para proteger seu acesso.' : 'Use o email cadastrado pelo seu convite.'}</p>
+        <form onSubmit={submit}>
+          {!invite && <label>Email<input name="email" type="email" autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} required maxLength={254}/></label>}
+          <label>Senha<input name="password" type="password" autoComplete={invite ? 'new-password' : 'current-password'} value={password} onChange={e => setPassword(e.target.value)} required minLength={12} maxLength={128}/></label>
+          <button type="submit" disabled={busy}>{busy ? 'Aguarde…' : invite ? 'Criar cadastro' : 'Entrar'}</button>
+        </form>
+        {!invite && <p className="footnote">O acesso é por convite. Para recuperar sua senha, procure o administrador.</p>}
+      </>}
+      {error && <p className="error" role="alert">{error}</p>}{notice && <p className="notice" role="status">{notice}</p>}
+    </section><footer>Conexões que cabem na sua rotina.</footer></main>;
+}
+createRoot(document.getElementById('root')!).render(<React.StrictMode><App/></React.StrictMode>);

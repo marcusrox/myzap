@@ -1,0 +1,22 @@
+{
+  "name": "myzap", "private": true, "type": "module",
+  "packageManager": "pnpm@11.25.0", "engines": { "node": "24.x" },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "pnpm --filter @myzap/contracts build && pnpm --filter @myzap/web build && pnpm --filter @myzap/api build",
+    "typecheck": "pnpm --filter @myzap/contracts build && pnpm -r typecheck && tsc -p tsconfig.tools.json",
+    "lint": "eslint .",
+    "test": "pnpm --filter @myzap/contracts build && vitest run",
+    "test:e2e": "playwright test",
+    "db:migrate": "tsx apps/api/src/cli.ts migrate",
+    "db:backup": "tsx apps/api/src/cli.ts backup",
+    "db:restore": "tsx apps/api/src/cli.ts restore",
+    "admin:invite": "tsx apps/api/src/cli.ts invite",
+    "admin:reset-password": "tsx apps/api/src/cli.ts reset-password"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2", "@types/node": "26.6.11", "concurrently": "10.1.0",
+    "eslint": "10.16.0", "tsx": "4.23.15", "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0", "vitest": "5.1.2"
+  }
+}

@@ -1,0 +1,225 @@
+# MyZap
+
+Cliente web mobile first para uma conta adicional de WhatsApp. A etapa 1 entrega a
+base local: autenticação por convite, contas isoladas, persistência SQLite e migrations.
+A etapa 2 implementa sessões exclusivas pela API, webhook assinado, tarefas duráveis,
+histórico local e mídia autenticada. Integração real permanece desabilitada por padrão;
+a parte local da etapa 3 inclui scheduler simples; sua homologação com WAHA e
+túnel HTTPS fixo permanece pendente. Implantação em servidor
+fica para depois. Telas de conversa e
+notificações serão implementadas nas etapas seguintes.
+
+## Requisitos
+
+- Node.js 24 LTS e pnpm 11.25.0 (fixado em packageManager).
+- Windows para desenvolvimento local ou Linux para container.
+- Não é necessário configurar nem acessar o WAHA para esta etapa.
+- FFmpeg e ffprobe no PATH para os testes de áudio da etapa 2.
+
+```powershell
+pnpm install --frozen-lockfile
+pnpm db:migrate --db ./data/myzap.sqlite
+pnpm admin:invite --db ./data/myzap.sqlite --email voce@example.com
+pnpm dev
+```
+
+Abra o link exibido pelo comando de convite. Ele expira em 24 horas e permite um
+cadastro. Depois entre com o email do convite e sua senha. A interface estará em
+http://localhost:5173, com proxy para a API local na porta 3000.
+O banco padrão é `data/myzap.sqlite`; não contém a conta piloto automaticamente.
+
+Execute comandos de migration e administração com a API parada. Um lock de arquivo
+evita dois processos administrativos ou APIs alterando o banco ao mesmo tempo.
+Backup pode ser feito com a API ativa. Em encerramento normal o lock é removido.
+Após queda abrupta, confira o PID no arquivo `<banco>.lockfile` e confirme que o
+processo terminou antes de remover somente esse lock; nunca apague o banco para desbloquear.
+
+## Configuração
+
+Consulte [.env.example](.env.example). Se já existir um .env, preserve-o e acrescente
+somente as opções necessárias. O backend lê o .env da raiz mesmo quando iniciado em
+outro diretório; variáveis do processo prevalecem. As opções possuem defaults de
+desenvolvimento e a integração WAHA permanece desabilitada por padrão.
+
+Nunca coloque segredos em variáveis VITE_. O frontend não lê o arquivo de configuração
+do backend. Em produção, PUBLIC_ORIGIN deve ser uma origem HTTPS exata, sem caminho
+ou barra final. NODE_ENV=production ativa cookies Secure e prefixo __Host-.
+
+Defaults: sessão de 7 dias, convite de 24 horas e limite de 10 tentativas por minuto.
+Login limita por origem de rede e identificador; cadastro limita por origem de rede.
+O limitador é em memória para uma única instância e reinicia com o processo.
+trustProxy permanece desligado: a configuração específica do proxy será definida no deploy.
+
+## Migrations Kysely
+
+```powershell
+pnpm db:migrate --db ./data/myzap.sqlite
+```
+
+Migrations ficam em `apps/api/src/persistence/migrations`. O registro em `database.ts`
+é explícito, usado tanto no desenvolvimento quanto no JavaScript compilado.
+Kysely mantém a lista aplicada e o lock de migration em tabelas próprias.
+Repetir db:migrate aplica somente migrations pendentes.
+
+Para evoluir o banco:
+
+1. Crie o próximo arquivo ordenado, por exemplo `005_nome_da_mudanca.ts`, com up e down.
+2. Importe-o e acrescente-o ao registro de migrations em database.ts.
+3. Não altere uma migration que já foi aplicada nem importe modelos atuais nela.
+4. Acrescente teste de atualização de um banco da versão anterior, incluindo dados existentes.
+5. Teste falhas/rollback e faça backup antes de aplicar em um banco importante.
+
+A API não executa migrations: /health/ready retorna 503 e rotas /api ficam
+indisponíveis se o histórico aplicado não corresponder ao código. /health/live
+continua respondendo. Falhas de migration impedem o startup pelo Compose.
+Não há comando de downgrade destrutivo exposto; um rollback operacional usa backup
+verificado e versão de aplicação compatível, com o serviço parado.
+
+Os serviços usam repositórios e unidade de trabalho sem tipos SQL. IDs são strings,
+datas são ISO UTC canônicas e booleans são convertidos no adaptador SQLite.
+PostgreSQL ainda não está implementado; os contratos reutilizáveis serão executados
+nesse banco na etapa 6. A troca exige migração de dados, não somente uma variável.
+
+Migrations atuais: 001_initial, 002_session_lifecycle, 003_inbox_jobs e
+004_message_store. Registros anteriores permanecem external; a evolução não adota
+sessões WAHA existentes. Nosso dialeto SQLite habilita DDL transacional para essas
+migrations, testado com falha após criação de tabela. Não adicionar VACUUM ou PRAGMA
+de foreign_keys dentro delas: esse contrato exige DDL transacional.
+
+## Etapa 2: sessões, webhook e histórico
+
+O usuário solicita conexão pela interface; o backend reserva um nome myzap_<uuid>,
+cria a sessão pela API com start=false e já configura webhook, HMAC, metadados e
+tentativas de entrega. Só depois inicia. QR/código são transitórios e privados.
+Cliques repetidos, timeout e conflito de criação são reconciliados sem criar outro
+nome. Somente sessão gerenciada e correlacionada pode ser iniciada/reiniciada;
+não há operações de adoção, logout ou exclusão remota neste fluxo.
+
+WAHA_ENABLED e WAHA_PROVISIONING_ENABLED ficam false por padrão. Não altere o .env
+existente para rodar testes; a chave anterior não habilita integração. A aplicação
+normal não possui modo fake selecionável por ambiente ou pelo navegador. Os testes
+injetam o provedor simulado, e o E2E tem servidor próprio e banco temporário.
+Para criação real, cumpra os pré-requisitos da etapa 3 e disponibilize somente o
+receptor local por Cloudflare Tunnel com hostname fixo. Essa configuração ainda
+não foi executada; scheduler local já está implementado e desabilitado por padrão.
+
+SYNC_SCHEDULER_ENABLED=true habilita o timer somente se WAHA_ENABLED=true.
+SYNC_SCHEDULER_INTERVAL_SECONDS aceita 60 a 3600, com default 300. A primeira rodada
+ocorre após um intervalo; não há rodadas acumuladas após reinício. Só contas
+gerenciadas elegíveis passam por GET de estado e sync confirmado como conectado;
+o timer não cria/inicia/reinicia sessões. Tarefas manuais e automáticas compartilham
+deduplicação, worker e limites existentes. O .env real continua preservado; consulte
+[a etapa 3](docs/ETAPA_3.md) antes de habilitar integração real.
+
+WAHA_PAIRING_CODE_ENABLED também é false por padrão: habilitar somente após verificar
+suporte na instalação. QR continua sendo o fluxo inicial. Não colocar número de
+telefone em configuração, nome de sessão ou documentação. Pairing-code recebe o
+telefone apenas em body autenticado transitório, sem persistir em jobs/logs.
+
+O receptor é POST /integrations/waha/:providerId/:accountId/events, separado de
+cookies/Origin do navegador. Exige HMAC-SHA512 sobre bytes originais e confere sessão
+reservada. Eventos e tarefas são persistidos atomicamente antes de 200. Worker
+único usa leases renováveis, dedupe e retries limitados, preservando projeções e
+checkpoints após falhas. Eventos de criação/edição/exclusão/recibos são normalizados;
+receber recibos não envia confirmações novas.
+
+Listas paginadas são lidas do banco local. POST /api/accounts/:id/sync agenda sync
+limitado e repetível; etapas posteriores habilitam scheduler automático. API de
+mídia exige proprietário, suporta HEAD/Range, tem quota/TTL e bloqueia origem externa,
+redirects e conteúdo revogado. O cache fica no volume e pode ser reconstruído quando
+o provedor ainda tiver o arquivo. Nenhum endpoint de leitura envia read/played.
+
+HMAC por sessão é derivado de WAHA_WEBHOOK_HMAC_MASTER_KEY (32 bytes em 64 hex) com
+contexto v1 estável. Guarde esse segredo separadamente do banco e restaure ambos;
+não gerar outro master silenciosamente, pois os webhooks existentes deixariam de
+autenticar. O .env.example contém somente placeholders e flags desabilitadas.
+
+## Administração local
+
+```powershell
+pnpm admin:invite --db ./data/myzap.sqlite --email pessoa@example.com
+pnpm admin:reset-password --db ./data/myzap.sqlite --email pessoa@example.com
+```
+
+Convites usam tokens aleatórios de 32 bytes; somente o hash fica no banco. O link
+com token é exibido uma vez no terminal. Um novo convite para o mesmo email invalida
+os anteriores pendentes. O token vai no fragmento da URL e a interface o remove
+antes das consultas. Não compartilhe links em logs públicos.
+
+Redefinição pede senha e confirmação com entrada oculta em terminal interativo;
+não aceita senha em argumento e revoga todas as sessões do usuário. Não existe
+cadastro aberto, senha padrão ou endpoint administrativo remoto.
+
+## Backup e restauração
+
+```powershell
+pnpm db:backup --db ./data/myzap.sqlite --destination ./backups/myzap-01.sqlite
+# Com a API parada, restaure para um caminho novo:
+pnpm db:restore --source ./backups/myzap-01.sqlite --destination ./data/restored.sqlite
+```
+
+Backup usa a API do SQLite, compatível com WAL. Destinos existentes não são
+sobrescritos. Restauração valida integridade e chaves estrangeiras, preserva a origem
+e exige destino novo. Depois altere DATABASE_PATH para o arquivo restaurado,
+confira migrations e reinicie. Isso também mantém o arquivo anterior disponível
+para reversão. Mensagens, tarefas e referências de mídia estão no banco. Arquivos
+do cache privado não entram no backup SQLite; podem ser reconstruídos quando ainda
+disponíveis no provedor. Preserve também o segredo mestre HMAC, fora do banco.
+
+## Verificação
+
+```powershell
+pnpm lint
+pnpm typecheck
+pnpm build
+pnpm test
+pnpm exec playwright install chromium
+pnpm test:e2e
+```
+
+Testes usam arquivos temporários e bloqueiam conexões externas inesperadas. Nunca
+executam os scripts de diagnóstico WAHA. O teste web inicia um servidor em
+127.0.0.1:4179 com banco e convite sintéticos; build do frontend é pré-requisito.
+Não modifique os testes para usar seu .env ou a sessão real.
+
+O CI em `.github/workflows/ci.yml` prepara verificações em Windows e Linux, mais
+build/smoke do container. A configuração só executará quando houver repositório
+GitHub e execução do workflow; sua existência não representa um resultado aprovado.
+
+## Container
+
+```powershell
+docker compose build
+docker compose up
+```
+
+Compose sobe somente MyZap e um volume local, com integração WAHA desabilitada por padrão. O
+container usa usuário não root, aplica migrations antes do processo e expõe a porta
+somente no localhost do host. Defina PUBLIC_ORIGIN para seu domínio real antes de
+uso público e configure um proxy HTTPS na etapa de deploy.
+O valor de exemplo `.invalid` não é um domínio de produção funcional.
+
+O .env é excluído do contexto Docker; Compose passa somente as opções listadas no
+arquivo de serviço. Para convites no volume do Compose, pare o serviço e execute:
+
+```powershell
+docker compose stop app
+docker compose run --rm app node apps/api/dist/cli.js invite --db /app/data/myzap.sqlite --email pessoa@example.com
+docker compose up -d app
+```
+
+## Especificações
+
+- [PRD](docs/PRD.md)
+- [Arquitetura](docs/ARCHITECTURE.md)
+- [Plano](docs/IMPLEMENTATION.md)
+- [Etapa 1](docs/ETAPA_1.md)
+- [Etapa 2 — implementada e verificada localmente](docs/ETAPA_2.md)
+- [Etapa 2 — contratos e decisões de implementação](docs/ETAPA_2_CONTRATOS.md)
+- [Etapa 3 — scheduler local implementado; túnel e homologação pendentes](docs/ETAPA_3.md)
+
+Os scripts `scripts/Test-Waha.ps1` e `scripts/validate_waha.py` são diagnósticos
+anteriores e separados da aplicação; não são executados no startup, build ou testes.
+Esses diagnósticos não definem a conta do novo piloto. O fluxo planejado cria uma
+sessão exclusiva do MyZap para outra conta; não usar os scripts antigos como etapa
+automática de vinculação. O número do novo piloto não é documentado no projeto.

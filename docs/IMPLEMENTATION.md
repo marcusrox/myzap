@@ -1,0 +1,142 @@
+# MyZap — plano de implementação
+
+Referências: [PRD](PRD.md) e [arquitetura](ARCHITECTURE.md).
+Estado atual: etapas 1 e 2 e a parte local da etapa 3 implementadas em Windows.
+Aplicação, migrations, webhook e gateways estão no código; integração real permanece
+desabilitada e foi testada somente com provedor/transportes simulados. Verificação Linux/container depende de execução
+em ambiente com Docker ou do CI configurado; ainda não foi realizada neste computador.
+
+## Etapa 1 — base e persistência
+
+Especificação executável: [ETAPA_1.md](ETAPA_1.md). Ela define os detalhes da base;
+os requisitos gerais continuam no PRD e na arquitetura.
+
+- Criar workspace pnpm/TypeScript, apps web/api e contratos compartilhados.
+- Fixar Node.js 24 LTS como baseline; verificar módulos nativos em Windows e Linux.
+- Implementar configuração validada, logs sem segredos e execução sem conexão ao WAHA.
+- Criar somente tabelas e repositórios de usuários, convites, sessões, contas e preferências.
+- Implementar unidade de trabalho, migrações SQLite e contratos reutilizáveis de persistência.
+- Implementar convite emitido por CLI, cadastro, login, logout e sessões revogáveis.
+- Entregar interface mínima de autenticação e lista de contas vazia ou localmente cadastrada.
+- Preparar container, volumes e backup/restauração local, sem implantar em servidor público.
+
+Aceite: instalação e build reproduzíveis; migração inicial e reaplicação sem efeitos;
+rollback e isolamento entre dois usuários verificados; convites de uso único e sessões
+expiradas/revogadas rejeitados; reinício e restauração preservam os dados.
+Fila durável, inbox e integração WAHA entram na etapa 2, não nesta etapa.
+
+Evidências locais: instalação frozen-lockfile, lint, typecheck, build, 15 testes
+Vitest e fluxo web Playwright aprovados. Smoke do JavaScript compilado verifica
+SQLite, Argon2, sessão e prontidão em Windows. Não equivale à homologação Linux.
+Nenhuma chamada ou alteração ao WAHA foi realizada durante a implementação.
+
+## Etapa 2 — sessões exclusivas, leitura e webhook local
+
+Especificação de implementação: [ETAPA_2.md](ETAPA_2.md). Estado: implementada localmente;
+homologação com integração real local permanece na etapa 3; implantação fica para depois.
+Contratos de payload/estado, flags e concorrência: [ETAPA_2_CONTRATOS.md](ETAPA_2_CONTRATOS.md).
+
+- Implementar reserva de conta/sessão própria e operação de criação idempotente, com gateway de controle separado do gateway de leitura.
+- Entregar interface mínima Conectar WhatsApp com QR/código, estados e retomada, homologada com provedor fake.
+- Implementar WhatsAppReadGateway GET-only e normalização GOWS com capacidades explícitas.
+- Adicionar migrations incrementais para propriedade/ciclo de vida de sessão, provisionamento, conversas, mensagens, mídia, inbox, tarefas e progresso de sync.
+- Servir histórico local paginado e mídia autenticada, sem enviar recibos ou baixar mídia durante importação.
+- Implementar sync manual limitado e repetível; scheduler automático fica na etapa 3.
+- Receber webhook em plugin separado, com corpo bruto, HMAC-SHA512 e limites próprios.
+- Persistir entrada e tarefa atomicamente antes de 2xx; implementar worker, leases e retries limitados.
+- Tratar duplicatas e eventos fora de ordem, preservando edições, recibos e revogações.
+- Testar mídia/Range, isolamento entre contas, falhas e recuperação sem acessar o WAHA real.
+- Verificar slots ativos liberados, correlação de criação imutável, restart apenas de
+  sessão própria em FAILED e HMAC derivado estável após restore, conforme os contratos.
+
+Aceite: critérios detalhados de ETAPA_2.md aprovados, sem regressão da etapa 1.
+Não cadastrar webhook real, expor túnel público, mudar sessão real ou enviar confirmações.
+Criação e vinculação remotas são testadas com fake nesta etapa. Nenhuma sessão real
+é criada ou adotada; a etapa 3 habilita provisionamento após disponibilizar o receptor local por túnel HTTPS fixo.
+
+Evidências locais da etapa 2: lint, typecheck, build e 45 testes Vitest aprovados;
+2 fluxos Playwright cobrem autenticação e conexão/QR/código/retomada com fake.
+Smoke do JavaScript compilado verifica quatro migrations, Argon2, sessão, readiness
+e FFprobe em Windows. O teste de mídia gera e decodifica áudio OGG/Opus com FFmpeg.
+Nenhum desses resultados representa homologação do WAHA ou de dispositivos móveis.
+Docker não está disponível neste computador; Linux/container permanece pendente.
+O .env real, as sessões e as integrações existentes foram preservados.
+
+A revisão acrescentou oito testes de regressão em stage2-regressions.test.ts:
+timeouts sem perda de observação, criação ambígua retomável, empates de status com
+verificação GET durável e proteção contra snapshot atrasado, recuperação de arquivos
+órfãos, publicação concorrente com limpeza e código de validação da integração.
+Essas correções usam as tabelas existentes; não há migration nova nem alteração
+das migrations já aplicadas.
+
+## Etapa 3 — execução local e homologação da sessão exclusiva
+
+Especificação: [ETAPA_3.md](ETAPA_3.md). Estado: scheduler local implementado;
+túnel, ativação do provedor e homologação real pendentes.
+Dependências: estação de desenvolvimento, hostname fixo no Cloudflare Tunnel,
+segredos, receptor local pronto e etapa 2 aprovada. Sem servidor de produção nesta etapa.
+
+- Executar MyZap na estação; expor somente webhook via Cloudflare Tunnel com endereço fixo.
+- Validar capacidade da instalação e habilitar provisionamento de sessões gerenciadas.
+- Criar uma sessão exclusiva com nosso webhook/HMAC já configurados; não alterar as preexistentes.
+- Vincular a outra conta fornecida pelo usuário em tempo de execução, sem documentar seu número.
+- Validar eventos, recuperação e ausência de recibos na nova sessão; verificar preservação das antigas.
+- Implementar timer simples, default de cinco minutos, para observar estado e agendar
+  sync pelas tarefas existentes; manter janela de 50 conversas/50 mensagens e cobertura parcial.
+
+Aceite: conta operacional na nova sessão, sem duplicação por retry; webhook da nova
+sessão entrega evento persistido e sessões/integrações antigas permanecem intactas.
+Mensagem controlada e áudio são consultados sem recibos, com confirmação no remetente.
+Não realizar mudanças remotas antes de completar os pré-requisitos desta etapa.
+Linux/container, proxy e implantação de produção ficam para trabalho posterior,
+quando solicitado; não bloqueiam homologação local Windows. Critérios e testes
+do scheduler estão em ETAPA_3.md, sem serviço separado ou tabela de agenda.
+
+Evidências da parte local: 61 testes Vitest (16 do scheduler), lint,
+typecheck e build aprovados; smoke do JavaScript compilado em Windows preserva
+as quatro migrations, autenticação, readiness e FFprobe. Os dois fluxos Playwright
+continuam usando servidor temporário e provedor simulado. Configuração estrita
+do timer, primeira rodada, flags, seleção/rechecagem de contas, isolamento de falhas,
+dedupe manual/automático, snapshots atrasados, restart e shutdown limitado têm testes.
+A revisão local corrigiu a exclusão de sessões já observadas em STARTING e a perda
+de progresso/erro ao reutilizar um sync pending/running. O teste de reinício agora
+fecha/reabre SQLite e recria API, worker, timer e fake; verifica a retomada da tarefa
+persistida, sem rodadas acumuladas. Não foram necessárias novas migrations.
+Não houve configuração de Cloudflare/DNS, acesso ao WAHA real nem alteração do .env
+ou das integrações existentes. Homologação real permanece pendente.
+
+## Etapa 4 — PWA utilizável
+
+- Login, conversas, grupos, histórico paginado, estados de conexão e SSE.
+- Reprodução de áudio, seek, tratamento de erro e fallback de formato.
+- Preferências de leitura/reprodução e ação explícita de marcar como lida.
+- Manifest, instalação e service worker sem cache acidental de respostas privadas.
+
+Aceite: navegação e áudio em Android/iPhone reais; logout limpa dados locais;
+recibos desligados mantêm a ausência de confirmação e comandos explícitos funcionam.
+
+## Etapa 5 — notificações e envio
+
+- Web Push por dispositivo, preferências e limpeza de inscrições inválidas.
+- Texto, respostas citadas, imagens/documentos e gravação de áudio.
+- Estados de envio, reconciliação de resultado ambíguo e prevenção de cliques duplicados.
+- Consolidar estados de envio com o fluxo de sessões e vinculação entregue nas etapas 2/3.
+
+Aceite: push com tela bloqueada nos dois sistemas; histórico não dispara alertas;
+envio testado em conversa individual e grupo sem duplicação por reentrega de evento.
+
+## Etapa 6 — preparação verificável de PostgreSQL
+
+- Implementar adaptador PostgreSQL e particularidades das migrações.
+- Rodar os mesmos testes de contrato dos repositórios nos dois bancos antes do piloto ampliado.
+- Ensaiar exportação/importação preservando IDs, vínculos, datas e preferências.
+- Documentar corte com pausa de gravações, validação e rollback.
+
+Aceite: comportamento equivalente e ensaio de migração aprovado. A troca do banco
+de produção ocorrerá depois, quando solicitada ou planejada explicitamente.
+
+## Regra de acompanhamento
+
+Atualizar este plano a cada etapa concluída com evidências e pendências reais.
+Não considerar um recurso homologado apenas porque o endpoint existe ou a documentação o descreve.
+Preservar como regressão o teste de leitura e áudio sem recibos já realizado.

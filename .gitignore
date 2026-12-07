@@ -1,0 +1,31 @@
+# Credenciais e configuracoes locais
+.env
+.env.*
+!.env.example
+node_modules/
+dist/
+coverage/
+data/
+backups/
+playwright-report/
+test-results/
+*.sqlite*
+*.db
+*.db-*
+*.lockfile
+*.tsbuildinfo
+# Chaves privadas, credenciais de tunnel e artefatos de diagnostico
+.cloudflared/
+credentials*.json
+tunnel-credentials*.json
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+id_rsa
+id_ed25519
+*.log
+__pycache__/
+*.py[cod]
