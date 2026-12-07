@@ -33,7 +33,7 @@ describe('stage 2 migrations and restore',()=>{
         expect((await restored.db.selectFrom('messages').selectAll().execute())[0].revoked_at).not.toBeNull();
         expect(restored.native.pragma('foreign_key_check')).toEqual([]);
         const other=await seedUser(f.store,'other-scope@example.test');await f.store.repositories.accounts.create({id:'other-account',ownerUserId:other,providerId:'other',externalSessionId:'other',createdAt:f.clock().toISOString()});
-        const c=(await f.integrationStore.pageConversations(a.id,5))[0];
+        const c=(await f.integrationStore.conversation(a.id,'test@lid'))!;
         await expect(f.connection.db.insertInto('messages').values({id:'bad',account_id:'other-account',conversation_id:c.id,external_id:'bad',direction:null,participant:null,type:'text',content_state:'available',body:null,sent_at:null,ingested_at:f.clock().toISOString(),edited_at:null,revoked_at:null,ack:null,ack_error:0,reply_to:null}).execute()).rejects.toThrow();
       }finally{await restored.close();}
     }finally{await f.close();}

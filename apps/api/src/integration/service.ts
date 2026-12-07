@@ -4,6 +4,8 @@ import { IntegrationError, record, requireManaged, type ManagedAccount, type Gat
 import { type IntegrationStore, newJob } from './store.js';
 import { MessageProjectionService, handledEvents, type Envelope } from './projection.js';
 import { sanitize, eventTime } from './normalize.js';
+import {normalizeMessage} from './normalize.js';
+import {recoverMessage} from './message-recovery.js';
 import { bodyHash, verifySignature, webhookKey } from './security.js';
 
 export class ConnectionService {
@@ -12,6 +14,7 @@ export class ConnectionService {
   private pairingCapabilities=new Map<string,boolean>();
   private loop:ReturnType<typeof setInterval>|null=null;private stopping=false;
   onRevoked:(messageId:string)=>void=()=>{};
+  onReceiptJob?: (job:Job)=>Promise<void>;
   constructor(public readonly store:IntegrationStore,public readonly config:Config['integration'],private gateway:Gateway,public readonly clock:()=>Date=()=>new Date(),private jitter:()=>number=Math.random){}
   private now(){return this.clock().toISOString();}
   enabled(control=false){if(!this.config.enabled)throw new IntegrationError('INTEGRATION_DISABLED');if(control&&!this.config.provisioning)throw new IntegrationError('PROVISIONING_DISABLED');}
@@ -164,12 +167,20 @@ export class ConnectionService {
   }
   private async eventJob(job:Job,a:ManagedAccount){
     const p=record(JSON.parse(job.payload));let revoked:string|null=null;
+    let recovered:Awaited<ReturnType<typeof recoverMessage>>|undefined;
+    if(await this.store.owns(job,this.now())){
+      const event=await this.store.event(String(p.eventId));
+      if(event?.payload&&['message','message.any'].includes(event.eventType)){
+        const envelope=JSON.parse(event.payload) as Envelope;
+        if(envelope.session===a.externalSessionId)recovered=await recoverMessage(this.store,this.gateway,a,normalizeMessage(envelope.payload));
+      }
+    }
     await this.store.run(async tx=>{
       if(!await tx.owns(job,this.now()))return;const event=await tx.event(String(p.eventId));if(!event)throw new IntegrationError('INVALID_EVENT');
       let projected:string|undefined;let revokedExternal:string|undefined;
       if(event.payload){const e=JSON.parse(event.payload) as Envelope;
         if(e.event==='session.status')await this.observe(tx,a,String(record(e.payload).status),eventTime(e.timestamp));
-        else{const m=await this.projection.event(tx,a.id,e,this.now());projected=m?.id;if(m?.revokedAt){revoked=m.id;revokedExternal=m.externalId;}}
+        else{const m=await this.projection.event(tx,a.id,e,this.now(),recovered);projected=m?.id;if(m?.revokedAt){revoked=m.id;revokedExternal=m.externalId;}}
       }
       if(!await tx.owns(job,this.now()))throw new IntegrationError('LEASE_LOST');
       await tx.finishEvent(event.id,'processed',projected);if(revokedExternal)await tx.scrubEvents(a.id,[revokedExternal]);await tx.saveJob({...job,status:'done',activeSlot:null,leaseToken:null,leaseExpiresAt:null,updatedAt:this.now()});
@@ -179,17 +190,36 @@ export class ConnectionService {
   private async syncJob(job:Job,a:ManagedAccount){
     this.enabled();this.managed(a);if(a.status!=='connected')throw new IntegrationError('CONNECTION_NOT_READY');
     const p=JSON.parse(job.payload) as {chatOffset:number;messageOffset:number;chatIndex:number;chats:Awaited<ReturnType<Gateway['listConversations']>>|null;partial:boolean};
-    let calls=0;const start=this.clock().getTime();
+    let calls=0,recoveries=0;const start=this.clock().getTime();
     if(!p.chats){p.chats=await this.gateway.listConversations(a,p.chatOffset,50);p.partial=p.chats.length===50;calls++;}
     while(p.chatIndex<p.chats.length&&calls<60&&this.clock().getTime()-start<300000){
+      if(p.chats[p.chatIndex].kind==='unsupported'){p.chatIndex++;p.partial=true;continue;}
       const c=p.chats[p.chatIndex];const rows=await this.gateway.listMessages(a,c.externalId,0,50);calls++;
+      for(let i=0;i<rows.length&&calls<60&&recoveries<8;i++)if(rows[i].encryptedAddon&&this.gateway.recoverMessage){
+        const knownChat=await this.store.conversation(a.id,rows[i].chatId),known=knownChat?await this.store.message(a.id,knownChat.id,rows[i].externalId):undefined;
+        if(known&&(known.body!==null||known.revokedAt||known.editedAt))continue;
+        calls++;recoveries++;rows[i]=await recoverMessage(this.store,this.gateway,a,rows[i]);
+      }
       await this.store.run(async tx=>{if(!await tx.owns(job,this.now()))throw new IntegrationError('LEASE_LOST');
-        await tx.putConversation({...c,id:randomUUID(),accountId:a.id,createdAt:this.now()});
-        for(const row of rows){const m=await this.projection.apply(tx,a.id,row,this.now());if(m.revokedAt)await tx.scrubEvents(a.id,[m.externalId]);}
+        const local=await tx.putConversation({...c,id:randomUUID(),accountId:a.id,createdAt:this.now()});
+        if(c.aliases?.length)await tx.bindConversationAliases(a.id,local.id,c.aliases);
+        for(const row of rows){if(row.conversationKind==='unsupported')continue;const m=await this.projection.apply(tx,a.id,row,this.now());if(m.revokedAt)await tx.scrubEvents(a.id,[m.externalId]);}
         if(!await tx.owns(job,this.now()))throw new IntegrationError('LEASE_LOST');
         p.partial ||= rows.length===50;p.chatIndex++;
         job.payload=JSON.stringify(p);await tx.saveJob({...job,updatedAt:this.now()});
       });
+    }
+    if(this.gateway.getConversationInfo&&calls<60){
+      const missing=await this.store.pendingConversationNames(a.id,Math.min(8,Math.floor((60-calls)/2)),new Date(this.clock().getTime()-86400000).toISOString());
+      for(const c of missing){
+        calls+=c.externalId.endsWith('@lid')?2:1;
+        try{const details=await this.gateway.getConversationInfo(a,c);
+          await this.store.run(async tx=>{if(!await tx.owns(job,this.now()))throw new IntegrationError('LEASE_LOST');
+            const local=await tx.putConversation({...c,name:details.name,nameRank:details.nameRank??90});
+            const canonical=await tx.bindConversationAliases(a.id,local.id,details.aliases);await tx.markConversationNameChecked(a.id,canonical.id,this.now());
+          });
+        }catch{/* Optional metadata must not discard imported messages or fail sync. */}
+      }
     }
     await this.store.run(async tx=>{if(!await tx.owns(job,this.now()))return;
       const done=p.chatIndex>=p.chats!.length;const now=this.now();
@@ -206,6 +236,7 @@ export class ConnectionService {
       const a=await this.store.account(job.accountId);if(!a)throw new IntegrationError('RESOURCE_NOT_FOUND');this.managed(a);
       observed=a;
       if(job.type==='connection')await this.remoteConnection(job,a);else if(job.type==='event')await this.eventJob(job,a);else if(job.type==='sync')await this.syncJob(job,a);
+      else if(job.type==='receipt'&&this.onReceiptJob)await this.onReceiptJob(job);
       else if(job.type==='verify-session'){
         const remote=await this.gateway.getSession(a);if(!remote)throw new IntegrationError('PROVIDER_UNAVAILABLE',true);this.verifyRemote(a,remote);
         await this.store.run(async tx=>{

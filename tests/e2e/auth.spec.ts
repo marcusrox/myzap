@@ -21,6 +21,6 @@ test('invitation, registration, login, empty account list and logout on mobile',
   await page.reload(); await expect(page.getByRole('heading', { name: 'Minhas contas' })).toBeVisible();
   await page.getByRole('button', { name: 'Sair', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Entre no MyZap' })).toBeVisible();
-  expect(await page.evaluate(() => ({ local: localStorage.length, session: sessionStorage.length, cookie: document.cookie }))).toEqual({ local: 0, session: 0, cookie: '' });
+  await expect.poll(() => page.evaluate(() => ({ local: localStorage.length, session: sessionStorage.length, cookie: document.cookie }))).toEqual({ local: 0, session: 0, cookie: '' });
   await page.reload(); await expect(page.getByRole('heading', { name: 'Entre no MyZap' })).toBeVisible();
 });

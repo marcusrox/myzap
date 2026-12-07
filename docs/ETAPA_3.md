@@ -1,9 +1,112 @@
 # Etapa 3 — execução local e homologação da sessão exclusiva
 
-Estado: parte local implementada com scheduler e testes simulados. Configuração do
-túnel, ativação do provedor e homologação real ainda não realizadas.
+Estado: homologação local com WAHA realizada em 07/12/2026: sessão exclusiva,
+webhook/HMAC, texto/áudio sem recibos, scheduler e recuperação validados.
+Encerramento E2E em Windows corrigido e verificado; ver evidências abaixo.
 Referências: [PRD](PRD.md), [arquitetura](ARCHITECTURE.md),
 [etapa 2](ETAPA_2.md), [contratos](ETAPA_2_CONTRATOS.md) e [plano](IMPLEMENTATION.md).
+
+## Preparação local em 07/12/2026
+
+Node 24.18.0 e pnpm 11.25.0 disponíveis. Dependências instaladas com lockfile
+congelado; better-sqlite3 13 usa seus binários distribuídos, sem rebuild implícito
+do node-gyp. FFmpeg/ffprobe 9.1 e cloudflared 2026.12.0 portáteis ficam em
+`data/tools`, ignorado pelo Git; checksum SHA256 do pacote FFmpeg conferido.
+O script `scripts/local-env.ps1` adiciona essas ferramentas ao PATH do terminal.
+
+Banco local criado com migrations 001–004, convite emitido e segredo HMAC local
+preparado. Credenciais permanecem no `.env`, com integração, provisionamento,
+pairing code e scheduler desligados. Porta 5173 ocupada por outro servidor local;
+interface em 5174, API compilada em 3000, conforme alternativa no README.
+
+Lint, typecheck, build, 61 testes Vitest e smoke do código compilado passaram na
+preparação inicial. Os cenários Playwright inicialmente passaram com processo preso
+no encerramento; essa pendência foi corrigida conforme a seção abaixo.
+O watcher Windows também deixou lock após reinício por rebuild de
+contracts; PID encerrado foi conferido antes de remover somente o lock. Durante a
+homologação, usar a API compilada e parar antes de recompilar.
+
+Consulta administrativa GET ao WAHA confirmou versão 2026.11.1, engine GOWS e uma
+sessão preexistente. Nenhuma mensagem foi consultada nem sessão remota alterada.
+Login Cloudflare concluído. Túnel nomeado `myzap-dev` criado e conectado, com DNS
+fixo configurado. Configuração e credenciais em `%USERPROFILE%/.cloudflared`, fora
+do repositório. A configuração específica fica em `myzap-dev.yml`; para reiniciar:
+
+```powershell
+. .\scripts\local-env.ps1
+cloudflared tunnel --config "$env:USERPROFILE/.cloudflared/myzap-dev.yml" run myzap-dev
+```
+
+Ingress validado: somente o padrão do receptor encaminha ao loopback da API;
+regra final responde 404. Verificações pelo HTTPS público: raiz, `/api/accounts`,
+`/health/live`, `/health/ready` e POSTs de login/conexão retornaram 404. POST no
+receptor chegou à aplicação e retornou INTEGRATION_DISABLED antes da ativação.
+Após a ativação, conta inexistente retorna 404; nenhum desses resultados comprova
+validação HMAC de uma conta gerenciada.
+
+Backup SQLite realizado antes da ativação. Segredo HMAC copiado separadamente
+para arquivo protegido no perfil local, fora do Git. Referência administrativa
+das sessões anteriores guardada temporariamente fora do repositório; comparação
+GET confirmou configuração preservada. Integração/provisionamento agora ativos;
+scheduler e pairing code desligados. Vinculação por QR pelo usuário concluída.
+Sessão exclusiva em WORKING, com correlação e webhook/HMAC conferidos via GET.
+Exatamente uma sessão nova; configurações preexistentes preservadas. Três eventos
+reais de `session.status` persistidos e processados; conexão e primeiro sync
+concluídos sem erro. POSTs pelo túnel sem assinatura ou com assinatura inválida
+retornaram 401, sem persistir o evento de teste.
+
+Teste controlado de texto/áudio recebido por `message.any`, persistido e processado
+sem erro. Texto disponível localmente; áudio consultado pelo MediaService real,
+com autorização de propriedade, gateway WAHA e cache privado. Metadados e arquivo
+retornaram 200 por GET; nenhuma chamada de recibo foi emitida nesse fluxo. Áudio
+OGG/Opus mono a 48 kHz decodificado com FFmpeg; repetição e HEAD pelo serviço
+reutilizaram cache sem nova chamada remota. Esta verificação foi no serviço, não
+no player móvel nem no endpoint HTTP de mídia autenticado em navegador real.
+Backup adicional após vinculação preserva reserva/correlação. Usuário confirmou
+no remetente ausência de leitura do texto e de reprodução do áudio após a consulta.
+
+Scheduler real testado temporariamente com intervalo de 60 segundos: primeira
+rodada após um intervalo, uma conta consultada, um sync concluído sem erro.
+Com API parada, duas solicitações manuais e uma rodada explícita do scheduler
+reutilizaram uma única tarefa pending. Após mais de um intervalo offline, reinício
+da API reabriu SQLite e o worker concluiu essa mesma tarefa, sem criar outra para
+recuperar rodadas perdidas. A primeira rodada do timer novo ocorreu somente após
+60 segundos e também concluiu sem erro. Não se interrompeu uma tarefa running;
+recuperação de lease expirado permanece coberta pelos testes simulados.
+
+Interrupção/reinício do conector preservou o hostname. Com túnel desligado e API
+reiniciada, interface/readiness locais responderam 200; rota autenticada sem cookie
+retornou 401 e áudio em cache foi decodificado sem chamadas remotas. Usuários,
+sessões de login, conta, mensagens, eventos e mídia anteriores preservados; SQLite
+integrity_check retornou ok. Após restabelecer o túnel, duas cópias de uma sonda
+sintética assinada de session.status da sessão nova retornaram 200, com um único
+evento e uma única tarefa, processada. Isso valida reentrega controlada; não
+comprova recuperação de todos os eventos reais ocorridos durante indisponibilidade.
+
+Comparação final: configuração da sessão anterior intacta, uma sessão nova, uma
+operação de conexão, nenhum job failed ou evento pending. Scheduler deixado ativo
+com intervalo padrão de 300 segundos. WAHA compartilhado não foi reiniciado nem
+teve sessões anteriores modificadas; simulação de falha REST permanece nos testes.
+
+## Correção do encerramento E2E em Windows
+
+O `webServer` do Playwright iniciava uma cadeia de shell/pnpm/tsx e dependia de
+encerramento forçado no Windows, sem garantir a limpeza SQLite/temporários.
+O processo ficava aguardando a finalização dessa cadeia neste ambiente.
+Agora `globalSetup` inicia o servidor diretamente no processo de setup do
+Playwright e devolve uma função de teardown aguardada pelo runner. Essa função
+idempotente fecha aplicação/worker, fecha SQLite e remove somente seu diretório
+temporário validado, com tentativas limitadas para arquivos ocupados no Windows.
+Falha de inicialização também executa a limpeza; convites de teste só são publicados
+após o servidor conseguir escutar a porta.
+
+Evidências em 07/12/2026: lint, typecheck e 63 testes Vitest aprovados, incluindo
+duas regressões do ciclo de vida (teardown repetido e startup em porta ocupada).
+Execuções completas de `pnpm test:e2e` aprovaram os dois cenários e encerraram
+com código 0 em cerca de 13–16 segundos. Um timeout intencional de 1 ms terminou
+com código 1, sem travar. Após os testes, porta 4179 liberada e nenhum diretório
+temporário novo remanescente. As verificações de ciclo de vida e Playwright usam
+a mesma porta e devem rodar em sequência, como no CI.
 
 ## Objetivo e limites
 

@@ -2,7 +2,7 @@
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openDatabase, migrate } from '../apps/api/dist/persistence/database.js';
+import { openDatabase, migrate, migrations } from '../apps/api/dist/persistence/database.js';
 import { loadConfig } from '../apps/api/dist/config.js';
 import { buildApp } from '../apps/api/dist/app.js';
 import { spawnSync } from 'node:child_process';
@@ -18,7 +18,7 @@ try {
   if (!(await auth.identify(session.secret))) throw new Error('Session validation failed');
   const ready = await app.inject('/health/ready');
   if (ready.statusCode !== 200) throw new Error('Readiness failed');
-  if ((await connection.db.selectFrom('kysely_migration').selectAll().execute()).length !== 4) throw new Error('Stage 2 migrations missing');
+  if ((await connection.db.selectFrom('kysely_migration').selectAll().execute()).length !== Object.keys(migrations).length) throw new Error('Migrations missing');
   if (spawnSync('ffprobe', ['-version']).status !== 0) throw new Error('FFprobe unavailable');
-  console.log('Smoke passed: four migrations, Argon2, session, readiness and FFprobe.');
+  console.log('Smoke passed: all migrations, Argon2, session, readiness and FFprobe.');
 } finally { await app.close(); await connection.close(); }

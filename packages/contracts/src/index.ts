@@ -13,3 +13,15 @@ export interface ConnectionInfo {
   operation:{id:string;kind:string;status:string}|null;capabilities:{qr:boolean;pairingCode:boolean;resume:boolean};
 }
 export interface QrResponse {qr:{mimeType:'image/png';dataBase64:string};expiresAt:string|null}
+export interface ConversationItem {id:string;kind:string;name:string|null;displayName?:string;activityAt:string;unreadCount:number;preview:string|null}
+export interface MessageReaction {id:string;emoji:string|null;name:string}
+export interface MessageComment {id:string;name:string;body:string|null;sentAt:string|null;editedAt:string|null;contentState:string}
+export interface MessageItem {id:string;direction:string|null;participant:string|null;participantName?:string|null;type:string;contentState:string;body:string|null;sentAt:string|null;editedAt:string|null;revokedAt:string|null;ack:number|null;ackError:boolean;replyTo:string|null;publication?:{id:string;type:string;body:string|null;contentState:string}|null;reactions?:MessageReaction[];comments?:MessageComment[];mediaId:string|null;mimeType:string|null;seenAt:string|null}
+export interface ConversationPage {items:ConversationItem[];nextCursor:string|null;syncStatus:string;lastSyncedAt:string|null}
+export interface MessagePage {items:MessageItem[];nextCursor:string|null;coverage:string;conversation?:Pick<ConversationItem,'id'|'name'|'kind'|'displayName'>}
+export interface UserPreferences {sendReadReceipts:boolean;sendPlayedReceipts:boolean;revision:number;receiptsAvailable:boolean}
+export const messageIdsSchema=z.object({messageIds:z.array(z.string().uuid()).min(1).max(100)}).strict();
+export const preferencesSchema=z.object({sendReadReceipts:z.boolean(),sendPlayedReceipts:z.boolean()}).strict();
+export const receiptSchema=messageIdsSchema.extend({requestKey:z.string().uuid(),type:z.enum(['read','played']),reason:z.enum(['explicit','visible','playback']),preferenceRevision:z.number().int().nonnegative()}).strict();
+export type ReceiptRequest=z.infer<typeof receiptSchema>;
+export interface ReceiptCommand {id:string;status:string;lastError:string|null}

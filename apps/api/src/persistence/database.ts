@@ -7,6 +7,10 @@ import * as initial from './migrations/001_initial.js';
 import * as lifecycle from './migrations/002_session_lifecycle.js';
 import * as inbox from './migrations/003_inbox_jobs.js';
 import * as messages from './migrations/004_message_store.js';
+import * as pwa from './migrations/005_pwa.js';
+import * as variants from './migrations/006_media_variants.js';
+import * as identity from './migrations/007_conversation_identity.js';
+import * as participants from './migrations/008_participant_names.js';
 export interface Database {
   users: { id: string; email_normalized: string; password_hash: string; created_at: string; updated_at: string };
   invitations: { id: string; email_normalized: string; token_hash: string; expires_at: string; consumed_at: string | null; created_at: string };
@@ -17,12 +21,18 @@ export interface Database {
   provisioning_operations:{id:string;account_id:string;kind:string;status:string;active_slot:string|null;last_error:string|null;created_at:string;updated_at:string};
   incoming_events:{id:string;account_id:string;event_key:string;body_hash:string;event_type:string;payload:string|null;status:string;received_at:string;message_id:string|null};
   jobs:{id:string;account_id:string;type:string;dedupe_key:string;active_slot:string|null;payload:string;status:string;attempts:number;available_at:string;lease_token:string|null;lease_expires_at:string|null;last_error:string|null;created_at:string;updated_at:string};
-  conversations:{id:string;account_id:string;external_id:string;kind:string;name:string|null;activity_at:string;created_at:string};
+  conversations:{id:string;account_id:string;external_id:string;kind:string;name:string|null;activity_at:string;created_at:string;merged_into:Generated<string|null>;name_rank:Generated<number>;name_checked_at:Generated<string|null>};
+  conversation_aliases:{account_id:string;external_id:string;conversation_id:string};
+  participant_names:{account_id:string;external_id:string;name:string;name_rank:number;observed_at:string};
   messages:{id:string;account_id:string;conversation_id:string;external_id:string;direction:string|null;participant:string|null;type:string;content_state:string;body:string|null;sent_at:string|null;ingested_at:string;edited_at:string|null;revoked_at:string|null;ack:number|null;ack_error:number;reply_to:string|null};
   message_aliases:{account_id:string;conversation_id:string;alias:string;message_id:string};
-  media_assets:{id:string;account_id:string;message_id:string;mime_type:string;size:number|null;cache_key:string|null;cached_at:string|null;expires_at:string|null;status:string};
+  media_assets:{id:string;account_id:string;message_id:string;mime_type:string;size:number|null;cache_key:string|null;cached_at:string|null;expires_at:string|null;status:string;variant_of:Generated<string|null>};
   sync_states:{account_id:string;status:string;coverage:string;progress:string|null;last_success_at:string|null;last_error:string|null};
-  user_preferences: { user_id: string; send_read_receipts: Generated<number>; send_played_receipts: Generated<number>; updated_at: string };
+  account_ui_state: { account_id:string; revision:Generated<number>; tracking_started_at:string };
+  local_read_states: {account_id:string;message_id:string;seen_at:string};
+  receipt_commands: {id:string;account_id:string;conversation_id:string;request_key:string;payload:string;status:string;last_error:string|null;created_at:string;updated_at:string};
+  receipt_attempts: {account_id:string;message_id:string;type:string;command_id:string;status:string};
+  user_preferences: { user_id: string; send_read_receipts: Generated<number>; send_played_receipts: Generated<number>; revision:Generated<number>; updated_at: string };
   kysely_migration: { name: string; timestamp: string };
 }
 export function acquireLock(path: string): () => void {
@@ -51,7 +61,7 @@ export function openDatabase(path: string) {
   } };
 }
 export type Connection = ReturnType<typeof openDatabase>;
-export const migrations = { '001_initial': initial, '002_session_lifecycle':lifecycle, '003_inbox_jobs':inbox, '004_message_store':messages };
+export const migrations = { '001_initial': initial, '002_session_lifecycle':lifecycle, '003_inbox_jobs':inbox, '004_message_store':messages, '005_pwa':pwa, '006_media_variants':variants, '007_conversation_identity':identity, '008_participant_names':participants };
 export async function migrate(connection: Connection): Promise<void> {
   const migrator = new Migrator({ db: connection.db, provider: { getMigrations: async () => migrations } });
   const result = await migrator.migrateToLatest();

@@ -4,10 +4,10 @@ Cliente web mobile first para uma conta adicional de WhatsApp. A etapa 1 entrega
 base local: autenticação por convite, contas isoladas, persistência SQLite e migrations.
 A etapa 2 implementa sessões exclusivas pela API, webhook assinado, tarefas duráveis,
 histórico local e mídia autenticada. Integração real permanece desabilitada por padrão;
-a parte local da etapa 3 inclui scheduler simples; sua homologação com WAHA e
-túnel HTTPS fixo permanece pendente. Implantação em servidor
-fica para depois. Telas de conversa e
-notificações serão implementadas nas etapas seguintes.
+a etapa 3 inclui scheduler simples, homologado localmente com WAHA e túnel HTTPS
+fixo em 07/12/2026. Evidências e limites estão em docs/ETAPA_3.md. Implantação em servidor
+fica para depois. A etapa 4 entrega conversas, áudio, SSE e PWA em homologação
+móvel. Notificações e envio permanecem na etapa 5.
 
 ## Requisitos
 
@@ -27,6 +27,22 @@ Abra o link exibido pelo comando de convite. Ele expira em 24 horas e permite um
 cadastro. Depois entre com o email do convite e sua senha. A interface estará em
 http://localhost:5173, com proxy para a API local na porta 3000.
 O banco padrão é `data/myzap.sqlite`; não contém a conta piloto automaticamente.
+
+Se FFmpeg/ffprobe e cloudflared estiverem instalados de forma portátil em
+`data/tools`, execute `. .\scripts\local-env.ps1` no PowerShell antes dos comandos
+para adicioná-los ao PATH apenas desse terminal. Essa pasta é ignorada pelo Git.
+Quando a porta 5173 estiver ocupada, ajuste `PUBLIC_ORIGIN` no `.env` para
+`http://localhost:5174` e inicie em terminais separados:
+
+```powershell
+# API compilada: execute pnpm build antes de iniciar.
+node apps/api/dist/server.js
+# Interface:
+pnpm --filter @myzap/web dev --port 5174
+```
+
+Pare a API antes de recompilar durante a homologação. Em Windows, interromper o
+watcher pode deixar um lock pendente; siga a conferência de PID abaixo.
 
 Execute comandos de migration e administração com a API parada. Um lock de arquivo
 evita dois processos administrativos ou APIs alterando o banco ao mesmo tempo.
@@ -63,7 +79,7 @@ Repetir db:migrate aplica somente migrations pendentes.
 
 Para evoluir o banco:
 
-1. Crie o próximo arquivo ordenado, por exemplo `005_nome_da_mudanca.ts`, com up e down.
+1. Crie o próximo arquivo ordenado, por exemplo `009_nome_da_mudanca.ts`, com up e down.
 2. Importe-o e acrescente-o ao registro de migrations em database.ts.
 3. Não altere uma migration que já foi aplicada nem importe modelos atuais nela.
 4. Acrescente teste de atualização de um banco da versão anterior, incluindo dados existentes.
@@ -80,8 +96,10 @@ datas são ISO UTC canônicas e booleans são convertidos no adaptador SQLite.
 PostgreSQL ainda não está implementado; os contratos reutilizáveis serão executados
 nesse banco na etapa 6. A troca exige migração de dados, não somente uma variável.
 
-Migrations atuais: 001_initial, 002_session_lifecycle, 003_inbox_jobs e
-004_message_store. Registros anteriores permanecem external; a evolução não adota
+Migrations atuais: 001_initial, 002_session_lifecycle, 003_inbox_jobs,
+004_message_store, 005_pwa, 006_media_variants, 007_conversation_identity e
+008_participant_names.
+Registros anteriores permanecem external; a evolução não adota
 sessões WAHA existentes. Nosso dialeto SQLite habilita DDL transacional para essas
 migrations, testado com falha após criação de tabela. Não adicionar VACUUM ou PRAGMA
 de foreign_keys dentro delas: esse contrato exige DDL transacional.
@@ -100,8 +118,9 @@ existente para rodar testes; a chave anterior não habilita integração. A apli
 normal não possui modo fake selecionável por ambiente ou pelo navegador. Os testes
 injetam o provedor simulado, e o E2E tem servidor próprio e banco temporário.
 Para criação real, cumpra os pré-requisitos da etapa 3 e disponibilize somente o
-receptor local por Cloudflare Tunnel com hostname fixo. Essa configuração ainda
-não foi executada; scheduler local já está implementado e desabilitado por padrão.
+receptor local por Cloudflare Tunnel com hostname fixo. A configuração e a
+homologação do piloto local foram realizadas; integração e scheduler continuam
+desabilitados por padrão na configuração distribuída.
 
 SYNC_SCHEDULER_ENABLED=true habilita o timer somente se WAHA_ENABLED=true.
 SYNC_SCHEDULER_INTERVAL_SECONDS aceita 60 a 3600, com default 300. A primeira rodada
@@ -180,6 +199,9 @@ pnpm test:e2e
 Testes usam arquivos temporários e bloqueiam conexões externas inesperadas. Nunca
 executam os scripts de diagnóstico WAHA. O teste web inicia um servidor em
 127.0.0.1:4179 com banco e convite sintéticos; build do frontend é pré-requisito.
+O setup/teardown do Playwright controla o servidor diretamente e aguarda fechar
+aplicação e SQLite antes de remover o diretório temporário, inclusive após falhas.
+Execute `pnpm test` e `pnpm test:e2e` em sequência: ambos verificam a porta E2E.
 Não modifique os testes para usar seu .env ou a sessão real.
 
 O CI em `.github/workflows/ci.yml` prepara verificações em Windows e Linux, mais
@@ -210,13 +232,26 @@ docker compose up -d app
 
 ## Especificações
 
+O piloto da etapa 4 está em https://myzap-dev.idevs.com.br, servido pela estação
+via túnel. Exige novo login com o mesmo email/senha em relação ao localhost.
+Confirmações continuam desligadas por padrão; ativar reprodução avisa que também
+confirma a leitura daquele áudio. Instalação e áudio precisam de homologação nos
+aparelhos reais. A máquina e o conector precisam permanecer ligados.
+
+Para esse piloto, o `.env` local usa `NODE_ENV=production` e `PUBLIC_ORIGIN` HTTPS;
+não publique o servidor Vite. Após build/migrations, a API compilada também serve
+a interface. `WAHA_RECEIPTS_ENABLED` disponibiliza os comandos, sem ativar as
+preferências do usuário. Alterar o hostname da interface não altera o webhook da
+sessão WAHA. Consulte a especificação antes de mudar cookies/túnel/banco.
+
 - [PRD](docs/PRD.md)
 - [Arquitetura](docs/ARCHITECTURE.md)
 - [Plano](docs/IMPLEMENTATION.md)
 - [Etapa 1](docs/ETAPA_1.md)
 - [Etapa 2 — implementada e verificada localmente](docs/ETAPA_2.md)
 - [Etapa 2 — contratos e decisões de implementação](docs/ETAPA_2_CONTRATOS.md)
-- [Etapa 3 — scheduler local implementado; túnel e homologação pendentes](docs/ETAPA_3.md)
+- [Etapa 3 — homologação local, scheduler e recuperação](docs/ETAPA_3.md)
+- [Etapa 4 — PWA implementada e homologação móvel pendente](docs/ETAPA_4.md)
 
 Os scripts `scripts/Test-Waha.ps1` e `scripts/validate_waha.py` são diagnósticos
 anteriores e separados da aplicação; não são executados no startup, build ou testes.

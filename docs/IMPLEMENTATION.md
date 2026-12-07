@@ -1,9 +1,12 @@
 # MyZap — plano de implementação
 
 Referências: [PRD](PRD.md) e [arquitetura](ARCHITECTURE.md).
-Estado atual: etapas 1 e 2 e a parte local da etapa 3 implementadas em Windows.
-Aplicação, migrations, webhook e gateways estão no código; integração real permanece
-desabilitada e foi testada somente com provedor/transportes simulados. Verificação Linux/container depende de execução
+Estado atual: etapas 1 e 2 implementadas; integração real da etapa 3 homologada
+localmente em Windows em 07/12/2026, incluindo sessão exclusiva, HMAC, texto/áudio,
+scheduler e recuperação. Encerramento E2E Windows corrigido: setup/teardown direto,
+63 testes Vitest e dois cenários Playwright aprovados com saída normal.
+Evidências em ETAPA_3.md. Integração continua desabilitada nos defaults distribuídos.
+Verificação Linux/container depende de execução
 em ambiente com Docker ou do CI configurado; ainda não foi realizada neste computador.
 
 ## Etapa 1 — base e persistência
@@ -72,7 +75,15 @@ das migrations já aplicadas.
 ## Etapa 3 — execução local e homologação da sessão exclusiva
 
 Especificação: [ETAPA_3.md](ETAPA_3.md). Estado: scheduler local implementado;
-túnel, ativação do provedor e homologação real pendentes.
+túnel fixo validado e integração/provisionamento ativos em 07/12/2026.
+Vinculação pelo usuário concluída; sessão WORKING e eventos de estado assinados
+processados. Assinaturas ausentes/inválidas rejeitadas com 401, sem gravação.
+Texto e áudio reais recebidos/processados. Serviço de mídia baixou e decodificou
+OGG/Opus usando somente GET e reutilizou cache. Usuário confirmou ausência de
+recibos no remetente. Scheduler real, dedupe manual/automático, retomada de tarefa
+pending após reinício e interrupção/reconexão do túnel validados. Configuração
+anterior preservada; scheduler local ativo a cada cinco minutos. Evidências e
+limites de cobertura registrados em ETAPA_3.md.
 Dependências: estação de desenvolvimento, hostname fixo no Cloudflare Tunnel,
 segredos, receptor local pronto e etapa 2 aprovada. Sem servidor de produção nesta etapa.
 
@@ -102,18 +113,40 @@ A revisão local corrigiu a exclusão de sessões já observadas em STARTING e a
 de progresso/erro ao reutilizar um sync pending/running. O teste de reinício agora
 fecha/reabre SQLite e recria API, worker, timer e fake; verifica a retomada da tarefa
 persistida, sem rodadas acumuladas. Não foram necessárias novas migrations.
-Não houve configuração de Cloudflare/DNS, acesso ao WAHA real nem alteração do .env
-ou das integrações existentes. Homologação real permanece pendente.
+Na implementação simulada inicial não houve configuração de Cloudflare/DNS,
+acesso ao WAHA real nem alteração do .env ou das integrações existentes.
+A homologação real posterior está registrada em ETAPA_3.md.
 
 ## Etapa 4 — PWA utilizável
 
+Especificação: [ETAPA_4.md](ETAPA_4.md), implementada localmente em 07/12/2026.
+PWA entregue em https://myzap-dev.idevs.com.br. Recibos opcionais desligados por
+padrão; confirmar reprodução inclui leitura daquele áudio com aviso explícito.
+Usuário confirmou lista, mensagens e áudio nos dois aparelhos: iPhone/iOS 27.2 e
+Galaxy S21 atualizado. Faltam modelo do iPhone, versão exata do Android e os demais
+cenários físicos; homologação completa ainda pendente.
+
+Evidências locais: lint, tipos, build, 98 testes Vitest e sete E2E aprovados.
+Migrations 005–008 aplicadas com backup e preservação dos vínculos e dados do piloto.
+Usuário confirmou instalação nos dois aparelhos, nomes de grupos e ausência de
+duplicações percebidas. Nomes dos remetentes de grupos corrigidos posteriormente;
+validação visual dessa correção pendente. Histórico, áudio avançado e segundo plano
+serão testados pelo usuário depois.
+SSE, histórico paginado, leitura local, áudio/MP3 privado e cache público da PWA
+implementados. Detalhes e limites estão em ETAPA_4.md.
+
 - Login, conversas, grupos, histórico paginado, estados de conexão e SSE.
+- Estado local de leitura separado de recibos; revalidação após reconexão.
 - Reprodução de áudio, seek, tratamento de erro e fallback de formato.
-- Preferências de leitura/reprodução e ação explícita de marcar como lida.
+- Preferências de leitura/reprodução e ação explícita de marcar mensagens exibidas
+  como lidas; defaults desligados e autorização explícita da dependência read/played.
 - Manifest, instalação e service worker sem cache acidental de respostas privadas.
+- Acesso móvel sob mesma origem HTTPS para interface/API; build sem Vite público.
 
 Aceite: navegação e áudio em Android/iPhone reais; logout limpa dados locais;
-recibos desligados mantêm a ausência de confirmação e comandos explícitos funcionam.
+recibos desligados mantêm a ausência de confirmação e comandos explícitos
+afetam somente mensagens autorizadas. Sem homologação declarada em
+aparelhos indisponíveis nem promessa de histórico offline no celular.
 
 ## Etapa 5 — notificações e envio
 

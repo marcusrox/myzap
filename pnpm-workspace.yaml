@@ -3,5 +3,6 @@ packages:
   - packages/*
 allowBuilds:
   argon2: true
-  better-sqlite3: true
+  # v13 ships platform binaries; avoid pnpm's implicit node-gyp rebuild.
+  better-sqlite3: false
   esbuild: true

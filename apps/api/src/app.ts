@@ -13,10 +13,11 @@ import { isReady, type Connection } from './persistence/database.js';
 import { persistence } from './persistence/repositories.js';
 import { registerIntegration, sendIntegrationError } from './integration/routes.js';
 import { IntegrationError, type Gateway } from './integration/model.js';
+import type { ReceiptGateway } from './pwa/receipts.js';
 
 export function buildApp(config: Config, connection: Connection, options: {
   clock?: () => Date; logger?: boolean; logStream?: { write(message: string): void }; serveStatic?: boolean;
-  gateway?:Gateway; autoWorker?:boolean;
+  gateway?:Gateway; autoWorker?:boolean;receiptGateway?:ReceiptGateway;
 } = {}) {
   const clock = options.clock ?? (() => new Date());
   const loggerOptions = { redact: ['req.headers.cookie', 'req.headers.authorization', 'req.headers["x-api-key"]', 'res.headers["set-cookie"]', 'password', 'token'] };
@@ -127,6 +128,6 @@ export function buildApp(config: Config, connection: Connection, options: {
     }
     return reply.code(404).send({ error: 'Não encontrado.' });
   });
-  const integration=registerIntegration(app,config,connection,req=>auth.identify(req.cookies[cookieName]),{clock,gateway:options.gateway,autoWorker:options.autoWorker});
+  const integration=registerIntegration(app,config,connection,req=>auth.identify(req.cookies[cookieName]),{clock,gateway:options.gateway,autoWorker:options.autoWorker,receiptGateway:options.receiptGateway});
   return { app, auth, store, integration };
 }

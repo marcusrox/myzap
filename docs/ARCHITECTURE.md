@@ -1,6 +1,6 @@
 # MyZap — arquitetura e decisões técnicas
 
-Data: 2026-12-06. Requisitos: [PRD](PRD.md). Execução: [plano](IMPLEMENTATION.md).
+Revisado em 2026-12-07. Requisitos: [PRD](PRD.md). Execução: [plano](IMPLEMENTATION.md).
 
 ## Decisão principal
 
@@ -12,11 +12,17 @@ Cada usuário terá uma sessão exclusiva criada pelo MyZap. Sessões preexisten
 são importadas, adotadas ou modificadas. O novo piloto usa outra conta; o número não
 faz parte de documentação, configuração de exemplo, fixtures ou evidências públicas.
 
-Implementação atual: etapas 1 e 2 e scheduler local da etapa 3, com SQLite e provedor
-simulado. O fluxo de criação/configuração por API, QR/código, inbox, worker, leitura
+Implementação atual: etapas 1 e 2 e scheduler local da etapa 3, com SQLite e
+homologação real local concluída. O fluxo de criação/configuração por API, QR/código, inbox, worker, leitura
 e cache privado está em apps/api/src/integration; IntegrationStore mantém os serviços
-separados do adaptador Kysely. PostgreSQL, SSE, push e PWA completa seguem o plano.
-A integração real permanece desabilitada por padrão até a homologação da etapa 3.
+separados do adaptador Kysely. A etapa 4 acrescentou SSE, leitura local, recibos
+opcionais, player/MP3 privado e shell instalável, com testes automatizados e
+homologação física pendente. PostgreSQL e push seguem o plano.
+A integração real permanece desabilitada por padrão na configuração distribuída.
+O piloto local já possui sessão exclusiva, sem adoção de sessões anteriores.
+Especificação e evidências da etapa atual: [ETAPA_4.md](ETAPA_4.md). Acesso HTTPS
+na estação, uso da PWA no Android e iPhone e recibos opcionais foram confirmados.
+Opt-in de reprodução avisa que também confirma leitura daquele áudio.
 
 ```mermaid
 flowchart TD
@@ -41,8 +47,8 @@ flowchart TD
 | --- | --- |
 | Linguagem | TypeScript em modo estrito |
 | Interface | React, Vite, Tailwind CSS |
-| Estado remoto e paginação | TanStack Query |
-| PWA | Manifest e service worker com Workbox |
+| Estado remoto e paginação | React/fetch com invalidação SSE e revalidação das páginas carregadas |
+| PWA | Manifest e service worker gerado no build, cache restrito ao shell público |
 | Runtime/API | Node.js LTS, Fastify, validação com Zod |
 | Persistência | Kysely; better-sqlite3 inicialmente, pg para PostgreSQL |
 | Atualização da interface | SSE autenticado; comandos e consultas via HTTP |
@@ -249,7 +255,10 @@ Logs com IDs internos, sem texto de mensagens, chaves, cookies ou URLs de webhoo
 
 ## Pendências técnicas conhecidas
 
-Validar entrega de webhook na instalação existente, reentregas, HMAC e eventos de saída,
-edição e exclusão. Investigar lista de grupos vazia apesar da conversa de grupo acessível.
-Homologar criação/vinculação da sessão exclusiva na etapa 3, preservando as anteriores.
-Homologar áudio e push em aparelhos reais e envio nas etapas seguintes.
+Webhook/HMAC, criação/vinculação da sessão exclusiva e recuperação foram validados
+na etapa 3, preservando sessões anteriores. Eventos reais de edição, exclusão e
+saída ainda exigem homologação própria, além da cobertura simulada existente.
+Investigar lista específica de grupos vazia; a interface deve usar conversas locais
+do tipo grupo, sem prometer descoberta completa. Player, alternativa de áudio,
+instalação e acesso HTTPS móvel foram implementados na etapa 4 e aguardam
+homologação física completa; push e envio permanecem na etapa 5.

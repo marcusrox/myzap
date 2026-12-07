@@ -5,12 +5,15 @@ import type { Config } from '../config.js';
 import { IntegrationError, requireManaged, type Gateway, type MediaAsset } from './model.js';
 import type { IntegrationStore } from './store.js';
 import type { ReadStream } from 'node:fs';
+import { spawn } from 'node:child_process';
 
 export class MediaService {
   private pending=new Map<string,Promise<MediaAsset>>();private controllers=new Map<string,AbortController>();
   private tail=Promise.resolve();private reserved=0;private active=0;private waiters:(()=>void)[]=[];
   private streams=new Map<string,Set<ReadStream>>();
   private activeKeys=new Set<string>();
+  private conversions=new Map<string,Promise<MediaAsset>>();
+  private stopped=false;
   constructor(private store:IntegrationStore,private gateway:Gateway,private config:Config['integration'],private clock:()=>Date){}
   private path(key:string){if(!/^[0-9a-f-]{36}$/.test(key))throw new IntegrationError('MEDIA_UNAVAILABLE');const p=resolve(this.config.mediaDirectory,key);if(dirname(p)!==resolve(this.config.mediaDirectory))throw new IntegrationError('MEDIA_UNAVAILABLE');return p;}
   private async locked<T>(fn:()=>Promise<T>):Promise<T>{const before=this.tail;let release!:()=>void;this.tail=new Promise<void>(r=>{release=r;});await before;try{return await fn();}finally{release();}}
@@ -42,6 +45,7 @@ export class MediaService {
     }
   }
   async get(owner:string,accountId:string,id:string,head=false){
+    if(this.stopped)throw new IntegrationError('MEDIA_UNAVAILABLE');
     let {a,asset,message}=await this.authorized(owner,accountId,id);
     let cached=false;
     if(asset.cacheKey&&asset.status==='cached'&&asset.expiresAt&&asset.expiresAt>this.clock().toISOString()){
@@ -58,12 +62,64 @@ export class MediaService {
     if(!asset.cacheKey||asset.size===null)throw new IntegrationError('MEDIA_UNAVAILABLE');
     return {path:this.path(asset.cacheKey),size:asset.size,mimeType:asset.mimeType,messageId:message.id};
   }
+  async getFormat(owner:string,accountId:string,id:string,head=false,format='original'){
+    if(format==='original')return this.get(owner,accountId,id,head);
+    if(format!=='mp3')throw new IntegrationError('INVALID_REQUEST');
+    const {asset,message}=await this.authorized(owner,accountId,id);
+    if(!asset.mimeType.startsWith('audio/'))throw new IntegrationError('MEDIA_UNSUPPORTED');
+    let variant=await this.store.mediaVariant(accountId,id);
+    if(variant?.status==='cached'&&variant.cacheKey&&variant.expiresAt!>this.clock().toISOString()){
+      try{const info=await stat(this.path(variant.cacheKey));if(info.size===variant.size)return {path:this.path(variant.cacheKey),size:info.size,mimeType:'audio/mpeg',messageId:message.id};}catch{/* rebuild missing variant */}
+    }
+    if(head)throw new IntegrationError('MEDIA_NOT_READY');
+    let promise=this.conversions.get(id);
+    if(!promise){promise=this.convert(owner,accountId,id).finally(()=>this.conversions.delete(id));this.conversions.set(id,promise);}
+    variant=await promise;await this.authorized(owner,accountId,id);
+    return {path:this.path(variant.cacheKey!),size:variant.size!,mimeType:'audio/mpeg',messageId:message.id};
+  }
+  private async convert(owner:string,accountId:string,id:string):Promise<MediaAsset>{
+    // One conversion at a time, sharing the cache quota with originals.
+    const original=await this.get(owner,accountId,id);
+    return this.locked(async()=>{
+      if(this.stopped)throw new IntegrationError('MEDIA_UNAVAILABLE');
+      const {asset,message}=await this.authorized(owner,accountId,id);
+      const cached=await this.store.listCachedMedia();let used=cached.reduce((n,m)=>n+(m.size??0),0);
+      for(const item of cached.sort((a,b)=>(a.cachedAt??'').localeCompare(b.cachedAt??''))){
+        if(used+this.reserved+this.config.mediaMaxBytes<=this.config.cacheMaxBytes)break;
+        if(item.id===asset.id)continue;used-=item.size??0;await this.evict(item);
+      }
+      if(used+this.reserved+this.config.mediaMaxBytes>this.config.cacheMaxBytes)throw new IntegrationError('MEDIA_CACHE_FULL');
+      const controller=new AbortController();this.controllers.set(message.id,controller);
+      let bytes:Buffer;
+      try {
+        bytes=await new Promise<Buffer>((accept,reject)=>{
+          const child=spawn('ffmpeg',['-nostdin','-v','error','-i',original.path,'-vn','-codec:a','libmp3lame','-b:a','64k','-f','mp3','pipe:1'],{windowsHide:true,stdio:['ignore','pipe','ignore']});
+          const chunks:Buffer[]=[];let total=0,failed=false;
+          const fail=()=>{failed=true;child.kill();};
+          const timeout=setTimeout(fail,30000);controller.signal.addEventListener('abort',fail,{once:true});
+          child.stdout.on('data',(chunk:Buffer)=>{total+=chunk.length;if(total>this.config.mediaMaxBytes)fail();else chunks.push(chunk);});
+          child.on('error',()=>{clearTimeout(timeout);controller.signal.removeEventListener('abort',fail);reject(new IntegrationError('MEDIA_UNSUPPORTED'));});
+          child.on('close',code=>{clearTimeout(timeout);controller.signal.removeEventListener('abort',fail);if(code!==0||failed||!total)reject(new IntegrationError('MEDIA_UNSUPPORTED'));else accept(Buffer.concat(chunks));});
+        });
+      }finally{this.controllers.delete(message.id);}
+      const now=this.clock().toISOString(),prior=await this.store.mediaVariant(accountId,id);
+      const variant:MediaAsset={id:prior?.id??randomUUID(),accountId,messageId:message.id,mimeType:'audio/mpeg',variantOf:id,size:bytes.length,cacheKey:randomUUID(),cachedAt:now,expiresAt:new Date(this.clock().getTime()+this.config.cacheTtlHours*3600000).toISOString(),status:'cached'};
+      this.activeKeys.add(variant.cacheKey!);
+      try {
+        await writeFile(this.path(variant.cacheKey!),bytes,{flag:'wx'});
+        await this.store.run(async tx=>{const current=await tx.messageById(accountId,message.id);if(current?.revokedAt||controller.signal.aborted)throw new IntegrationError('MEDIA_REVOKED');await tx.putMedia(variant);});
+        if(prior?.cacheKey)await unlink(this.path(prior.cacheKey)).catch(()=>{});return variant;
+      }catch(error){await unlink(this.path(variant.cacheKey!)).catch(()=>{});throw error;}
+      finally{this.activeKeys.delete(variant.cacheKey!);}
+    });
+  }
   private async acquire(owner:string,accountId:string,id:string):Promise<MediaAsset>{
     if(this.active>=2)await new Promise<void>(r=>this.waiters.push(r));else this.active++;
     let allocated=false;let temporary:string|null=null;let published:string|null=null;
     let messageId:string|null=null;const controller=new AbortController();let oldKey:string|null=null;
     const keys:string[]=[];
     try{
+      if(this.stopped)throw new IntegrationError('MEDIA_UNAVAILABLE');
       const {a,asset,message}=await this.authorized(owner,accountId,id);messageId=message.id;this.controllers.set(message.id,controller);
       await this.locked(async()=>{
         await this.reconcileFiles();
@@ -74,7 +130,7 @@ export class MediaService {
         this.reserved+=this.config.mediaMaxBytes;allocated=true;
       });
       const conversation=await this.store.conversationById(accountId,message.conversationId);if(!conversation)throw new IntegrationError('RESOURCE_NOT_FOUND');
-      const metadata=await this.gateway.getMessageMedia(a,conversation.externalId,message.externalId);
+      const metadata=await this.gateway.getMessageMedia(a,conversation.remoteExternalId??conversation.externalId,message.externalId);
       const mime=metadata.mimeType.toLowerCase();if(mime.length>128||/[\r\n]/.test(mime)||!/^[-a-z0-9]+\/[-a-z0-9.+]+(?:;[^\r\n]*)?$/.test(mime))throw new IntegrationError('MEDIA_UNSUPPORTED');
       const bytes=await this.gateway.downloadMedia(a,metadata.url,this.config.mediaMaxBytes,controller.signal);
       if(controller.signal.aborted)throw new IntegrationError('MEDIA_REVOKED');
@@ -96,5 +152,5 @@ export class MediaService {
       if(allocated)this.reserved-=this.config.mediaMaxBytes;const wake=this.waiters.shift();if(wake)wake();else this.active--;
     }
   }
-  stop(){for(const c of this.controllers.values())c.abort();for(const streams of this.streams.values())for(const stream of streams)stream.destroy();}
+  stop(){this.stopped=true;for(const c of this.controllers.values())c.abort();for(const streams of this.streams.values())for(const stream of streams)stream.destroy();}
 }

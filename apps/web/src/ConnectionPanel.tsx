@@ -2,7 +2,7 @@ import { useEffect,useRef,useState,type FormEvent } from 'react';
 import type { ConnectionInfo,PublicAccount,QrResponse } from '@myzap/contracts';
 import { api } from './api.js';
 const labels:Record<string,string>={reserved:'Preparando sua conexão',provisioning:'Criando sua sessão',awaiting_link:'Conecte pelo aplicativo oficial',connected:'WhatsApp conectado',relink_required:'Conecte novamente',error:'A conexão precisa de atenção',reconciliation_required:'Verificando sua conexão'};
-export function ConnectionPanel({accounts}:{accounts:PublicAccount[]}){
+export function ConnectionPanel({accounts,onAccountChange}:{accounts:PublicAccount[];onAccountChange?:()=>void}){
   const [id,setId]=useState(accounts[0]?.id??null),[canConnect,setCanConnect]=useState(false),[info,setInfo]=useState<ConnectionInfo|null>(null);
   const [qr,setQr]=useState<QrResponse|null>(null),[code,setCode]=useState(''),[phone,setPhone]=useState(''),[showCode,setShowCode]=useState(false);
   const [busy,setBusy]=useState(false),[error,setError]=useState('');const alive=useRef(true);const actionAbort=useRef<AbortController|null>(null);
@@ -25,7 +25,7 @@ export function ConnectionPanel({accounts}:{accounts:PublicAccount[]}){
     return()=>{active=false;clearTimeout(timer);controller?.abort();document.removeEventListener('visibilitychange',visibility);setQr(null);setCode('');};
   },[id]);
   async function connect(){if(busy)return;setBusy(true);setError('');actionAbort.current=new AbortController();
-    try{const p=await api<{accountId:string}>('/accounts/connect',{},actionAbort.current.signal);if(alive.current)setId(p.accountId);}
+    try{const p=await api<{accountId:string}>('/accounts/connect',{},actionAbort.current.signal);if(alive.current){setId(p.accountId);onAccountChange?.();}}
     catch(e){if(alive.current)setError(e instanceof Error?e.message:'Não foi possível conectar.');}finally{if(alive.current)setBusy(false);}}
   async function resume(){if(!id||busy)return;setBusy(true);setError('');actionAbort.current=new AbortController();
     try{await api(`/accounts/${id}/connection/resume`,{},actionAbort.current.signal);if(alive.current){setInfo(null);setQr(null);}}
@@ -33,12 +33,12 @@ export function ConnectionPanel({accounts}:{accounts:PublicAccount[]}){
   async function pairing(event:FormEvent){event.preventDefault();if(!id||busy)return;setBusy(true);setError('');actionAbort.current=new AbortController();
     try{const value=await api<{code:string}>(`/accounts/${id}/connection/pairing-code`,{phoneNumber:phone},actionAbort.current.signal);if(alive.current)setCode(value.code);}
     catch(e){if(alive.current)setError(e instanceof Error?e.message:'Não foi possível gerar o código.');}finally{if(alive.current){setPhone('');setBusy(false);}}}
-  return <div className="connection-panel">{!id?<div className="empty"><span aria-hidden="true">↗</span><h3>Nenhuma conta vinculada</h3><p>Conecte sua conta pelo aplicativo oficial do WhatsApp.</p>
+  return <div className={'connection-panel'+(info?.status==='connected'?' is-connected':'')}>{!id?<div className="empty"><span aria-hidden="true">↗</span><h3>Nenhuma conta vinculada</h3><p>Conecte sua conta pelo aplicativo oficial do WhatsApp.</p>
     <button onClick={connect} disabled={!canConnect||busy}>{busy?'Preparando…':'Conectar WhatsApp'}</button>{!canConnect&&<p>A conexão de novas contas ainda está indisponível.</p>}</div>:<div className="empty">
       <h3>{info?.status?labels[info.status]??'Verificando conexão':'Verificando conexão'}</h3>
       {info?.status==='awaiting_link'&&<p>Abra Dispositivos conectados no WhatsApp e autorize esta conexão.</p>}
       {qr&&<img className="pairing-qr" src={`data:${qr.qr.mimeType};base64,${qr.qr.dataBase64}`} alt="QR de vinculação"/>}
-      {info?.status==='connected'&&<p>Você pode fechar esta tela.</p>}
+      {info?.status==='connected'&&<p>Conta pronta para consultar suas conversas.</p>}
       {info?.capabilities.pairingCode&&<><button className="secondary" onClick={()=>setShowCode(!showCode)}>Usar código de vinculação</button>{showCode&&<form onSubmit={pairing}>
         <label>Número com código do país<input type="tel" autoComplete="off" placeholder="Formato internacional com +" value={phone} onChange={e=>setPhone(e.target.value)} pattern="\+[1-9][0-9]{7,14}" required/></label><button disabled={busy}>Gerar código</button></form>}</>}
       {code&&<p className="pairing-code" role="status">Código de vinculação: <strong>{code}</strong></p>}

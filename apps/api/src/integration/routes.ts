@@ -11,11 +11,15 @@ import { MediaService } from './media.js';
 import { WahaGateway } from './gateway.js';
 import { SyncScheduler } from './scheduler.js';
 import { decodeCursor, encodeCursor } from './security.js';
+import { registerPwa } from '../pwa/routes.js';
+import {reactionSummaries} from './reactions.js';
+import {commentSummaries} from './comments.js';
+import type { ReceiptGateway } from '../pwa/receipts.js';
 
 const statuses:Record<string,number>={INVALID_REQUEST:400,INVALID_CURSOR:400,INVALID_EVENT:400,EVENT_CONFLICT:400,INVALID_SIGNATURE:401,AUTH_REQUIRED:401,RESOURCE_NOT_FOUND:404,
   CONNECTION_NOT_READY:409,UNMANAGED_ACCOUNT:409,CHALLENGE_NOT_READY:409,SESSION_CONFLICT:409,MEDIA_NOT_READY:409,MEDIA_REVOKED:410,
   CAPABILITY_UNSUPPORTED:422,ADDITIONAL_AUTH_REQUIRED:422,MEDIA_UNSUPPORTED:422,MEDIA_TOO_LARGE:413,RATE_LIMITED:429,
-  PROVIDER_UNAVAILABLE:502,PROVIDER_UNAUTHORIZED:502,PROVIDER_RESPONSE_INVALID:502,PROVIDER_TIMEOUT:504,MEDIA_UNAVAILABLE:502,MEDIA_CACHE_FULL:503,
+  PROVIDER_UNAVAILABLE:502,PROVIDER_UNAUTHORIZED:502,PROVIDER_RESPONSE_INVALID:502,PROVIDER_TIMEOUT:504,MEDIA_UNAVAILABLE:502,MEDIA_CACHE_FULL:503,RECEIPT_CONSENT_REQUIRED:409,
   INTEGRATION_DISABLED:503,PROVISIONING_DISABLED:503,DATABASE_UNAVAILABLE:503};
 export function sendIntegrationError(error:IntegrationError,reply:FastifyReply){
   if(error.retryAfterSeconds)reply.header('Retry-After',error.retryAfterSeconds);
@@ -25,10 +29,12 @@ const empty=z.object({}).strict();
 const query=z.object({limit:z.coerce.number().int().min(1).max(100).default(30),cursor:z.string().max(1024).optional()}).strict();
 const pairing=z.object({phoneNumber:z.string().regex(/^\+[1-9][0-9]{7,14}$/)}).strict();
 interface Params {accountId:string;conversationId:string;mediaId:string}
+const displayName=(c:{name:string|null;kind:string;externalId:string})=>c.name??(c.externalId.endsWith('@c.us')?'Contato '+c.externalId.slice(0,-5):(c.kind==='group'?'Grupo':'Contato')+' · '+c.externalId.split('@')[0].slice(-6));
 
-export function registerIntegration(app:FastifyInstance,config:Config,connection:Connection,identity:(req:FastifyRequest)=>Promise<{id:string}|undefined>,options:{gateway?:Gateway;clock?:()=>Date;autoWorker?:boolean}={}){
+export function registerIntegration(app:FastifyInstance,config:Config,connection:Connection,identity:(req:FastifyRequest)=>Promise<{id:string}|undefined>,options:{gateway?:Gateway;clock?:()=>Date;autoWorker?:boolean;receiptGateway?:ReceiptGateway}={}){
   const clock=options.clock??(()=>new Date());const gateway=options.gateway??new WahaGateway(config.integration);
   const service=new ConnectionService(integrationStore(connection.db),config.integration,gateway,clock);
+  const pwa=registerPwa(app,connection,config,service,identity,clock,options.receiptGateway);
   const scheduler=new SyncScheduler(service,config.scheduler,summary=>app.log.info(summary,'sync scheduler round'));
   const media=new MediaService(service.store,gateway,config.integration,clock);service.onRevoked=id=>media.invalidate(id);
   const limits=new Map<string,{n:number;until:number}>();
@@ -49,13 +55,22 @@ export function registerIntegration(app:FastifyInstance,config:Config,connection
   app.post<{Params:Params}>('/api/accounts/:accountId/sync',async(req,reply)=>{const owner=await user(req);empty.parse(req.body);const job=await service.requestSync(owner,req.params.accountId);return reply.code(202).send({jobId:job.id,status:job.status});});
   app.get<{Params:Params}>('/api/accounts/:accountId/conversations',async req=>{const owner=await user(req),a=await service.owned(owner,req.params.accountId),q=query.parse(req.query),cursor=decodeCursor(q.cursor,a.id,'conversations');
     const rows=await service.store.pageConversations(a.id,q.limit+1,cursor),items=rows.slice(0,q.limit),last=items.at(-1),sync=await service.store.sync(a.id);
-    return {items:items.map(c=>({id:c.id,kind:c.kind,name:c.name,activityAt:c.activityAt})),nextCursor:rows.length>q.limit&&last?encodeCursor(a.id,'conversations',[last.activityAt,last.id]):null,syncStatus:sync?.status??'never',lastSyncedAt:sync?.lastSuccessAt??null};});
+    return {items:await Promise.all(items.map(async c=>({id:c.id,kind:c.kind,name:c.name,displayName:displayName(c),activityAt:c.activityAt,...await pwa.store.summary(a.id,c.id)}))),nextCursor:rows.length>q.limit&&last?encodeCursor(a.id,'conversations',[last.activityAt,last.id]):null,syncStatus:sync?.status??'never',lastSyncedAt:sync?.lastSuccessAt??null};});
   app.get<{Params:Params}>('/api/accounts/:accountId/conversations/:conversationId/messages',async req=>{const owner=await user(req),a=await service.owned(owner,req.params.accountId),q=query.parse(req.query),c=await service.store.conversationById(a.id,req.params.conversationId);if(!c)throw new IntegrationError('RESOURCE_NOT_FOUND');
     const resource='messages:'+c.id,cursor=decodeCursor(q.cursor,a.id,resource),rows=await service.store.pageMessages(a.id,c.id,q.limit+1,cursor),items=rows.slice(0,q.limit),last=items.at(-1);
-    const values=await Promise.all(items.map(async m=>({id:m.id,direction:m.direction,participant:m.participant,type:m.type,contentState:m.contentState,body:m.body,sentAt:m.sentAt,editedAt:m.editedAt,revokedAt:m.revokedAt,ack:m.ack,ackError:m.ackError,replyTo:m.replyTo,mediaId:(await service.store.messageMedia(a.id,m.id))?.id??null})));
-    return {items:values,nextCursor:rows.length>q.limit&&last?encodeCursor(a.id,resource,[last.sentAt!,last.id]):null,coverage:(await service.store.sync(a.id))?.coverage??'partial'};});
+    const names=new Map<string,string|null>();
+    for(const participant of new Set(items.flatMap(m=>m.participant?[m.participant]:[])))names.set(participant,await service.store.participantName(a.id,participant));
+    const reactions=await reactionSummaries(service.store,a.id,c,items);
+    const comments=await commentSummaries(service.store,a.id,c,items);
+    const values=await Promise.all(items.map(async m=>{
+      const asset=await service.store.messageMedia(a.id,m.id),linked=m.replyTo?await service.store.message(a.id,c.id,m.replyTo):undefined;
+      const publication=['reaction','comment'].includes(m.type)&&linked?{id:linked.id,type:linked.type,body:linked.revokedAt?null:linked.body?.slice(0,240)??null,contentState:linked.contentState}:null;
+      return {id:m.id,direction:m.direction,participant:m.participant,participantName:m.direction==='outgoing'?'Você':m.participant?names.get(m.participant)??null:null,type:m.type,contentState:m.contentState,body:m.body,sentAt:m.sentAt,editedAt:m.editedAt,revokedAt:m.revokedAt,ack:m.ack,ackError:m.ackError,replyTo:linked?.id??m.replyTo,publication,reactions:reactions.get(m.id)??[],comments:comments.get(m.id)??[],mediaId:asset?.id??null,mimeType:asset?.mimeType??null,seenAt:await pwa.store.seen(a.id,m.id)};
+    }));
+    return {conversation:{id:c.id,name:c.name,kind:c.kind,displayName:displayName(c)},items:values,nextCursor:rows.length>q.limit&&last?encodeCursor(a.id,resource,[last.sentAt!,last.id]):null,coverage:(await service.store.sync(a.id))?.coverage??'partial'};});
   app.route<{Params:Params}>({method:['GET','HEAD'],url:'/api/accounts/:accountId/media/:mediaId',handler:async(req,reply)=>{
-    const owner=await user(req),file=await media.get(owner,req.params.accountId,req.params.mediaId,req.method==='HEAD');let start=0,end=file.size-1;const range=req.headers.range;
+    const format=z.object({format:z.enum(['original','mp3']).default('original')}).strict().parse(req.query).format;
+    const owner=await user(req),file=await media.getFormat(owner,req.params.accountId,req.params.mediaId,req.method==='HEAD',format);let start=0,end=file.size-1;const range=req.headers.range;
     if(range){const match=/^bytes=(\d*)-(\d*)$/.exec(range);if(!match||(!match[1]&&!match[2]))return reply.code(416).header('Content-Range',`bytes */${file.size}`).send();
       if(!match[1]){const suffix=Number(match[2]);if(suffix<=0)return reply.code(416).header('Content-Range',`bytes */${file.size}`).send();start=Math.max(0,file.size-suffix);}else{start=Number(match[1]);if(match[2])end=Math.min(Number(match[2]),end);}
       if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start>end||start>=file.size)return reply.code(416).header('Content-Range',`bytes */${file.size}`).send();reply.code(206).header('Content-Range',`bytes ${start}-${end}/${file.size}`);
@@ -78,5 +93,5 @@ export function registerIntegration(app:FastifyInstance,config:Config,connection
   let maintenance:ReturnType<typeof setInterval>|undefined;
   app.addHook('onReady',async()=>{if(options.autoWorker!==false){service.start();scheduler.start();maintenance=setInterval(()=>{void media.cleanup().catch(()=>{});},60000);maintenance.unref();}});
   app.addHook('onClose',async()=>{clearInterval(maintenance);const stopped=scheduler.stop();media.stop();await Promise.all([service.stop(),stopped]);});
-  return {service,media,gateway,scheduler};
+  return {service,media,gateway,scheduler,pwa};
 }

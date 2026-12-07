@@ -19,9 +19,9 @@ describe('schema and operations', () => {
       expect(f.connection.native.pragma('foreign_keys', { simple: true })).toBe(1);
       expect(f.connection.native.pragma('synchronous', { simple: true })).toBe(2);
       expect(f.connection.native.pragma('busy_timeout', { simple: true })).toBe(5000);
-      expect((await f.connection.db.selectFrom('kysely_migration').selectAll().execute())).toHaveLength(4);
+      expect((await f.connection.db.selectFrom('kysely_migration').selectAll().execute())).toHaveLength(8);
       const second = await seedUser(f.store, 'check@example.test');
-      expect(() => f.connection.native.prepare('INSERT INTO user_preferences VALUES (?, 2, 0, ?)').run(second, f.clock().toISOString())).toThrow(/CHECK/);
+      expect(() => f.connection.native.prepare('INSERT INTO user_preferences(user_id,send_read_receipts,send_played_receipts,updated_at) VALUES (?, 2, 0, ?)').run(second, f.clock().toISOString())).toThrow(/CHECK/);
     } finally { await f.close(); }
   });
   it('persists sessions, accounts and preferences across reopen and backup/restore', async () => {

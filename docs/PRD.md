@@ -1,6 +1,10 @@
 # MyZap — requisitos do produto
 
-Data: 2026-12-06. Estado: base para implementação; decisões abertas estão explícitas.
+Revisado em 2026-12-07. Etapa 3 homologada localmente; etapa 4 implementada,
+com lista, mensagens e áudio confirmados no iPhone e Android. Demais cenários
+da homologação física continuam pendentes.
+Reprodução com recibo inclui leitura daquele áudio, mediante aviso aprovado.
+Detalhes: [etapa 4](ETAPA_4.md). Decisões abertas estão explícitas.
 
 ## Objetivo e público
 
@@ -23,6 +27,11 @@ Não importar ou assumir o controle de sessões preexistentes como fluxo inicial
 - Histórico disponível na integração, sem promessa de importação completa.
 - Preferências separadas para confirmação de leitura e de reprodução.
 - Ação explícita para marcar mensagens como lidas.
+
+Distribuição por etapa: conversas, áudio, atualização em primeiro plano e instalação
+da PWA entram na etapa 4; envio, gravação e Web Push na etapa 5. O escopo de recibos
+na etapa 4 foi confirmado pelo usuário. Cache offline inicial guarda somente
+a interface; consulta de histórico depende de acesso ao backend.
 
 ## Comportamento de leitura
 
@@ -98,13 +107,21 @@ mas recursos e disponibilidade do servidor WAHA continuam compartilhados.
 - Texto e áudio recebidos acessíveis por GET; áudio OGG/Opus decodificado com sucesso.
 - Usuário confirmou no remetente ausência de leitura e reprodução após os testes.
 - Configuração permaneceu igual; havia um webhook existente.
-- Envio, push, vinculação de nova conta e reprodução em navegador móvel ainda não homologados.
+- Essas evidências anteriores não homologavam envio, push, vinculação de nova conta
+  ou reprodução em navegador móvel.
 - Novo piloto: sessão exclusiva do MyZap vinculada a outra conta, cujo número não é registrado nestes documentos.
-- Criar uma sessão adicional e seu fluxo de vínculo ainda requer homologação na instalação real; evidências anteriores não comprovam essa capacidade.
+- A etapa 3 posteriormente homologou criação/vinculação de uma sessão exclusiva,
+  webhook/HMAC, texto/áudio no serviço de mídia, ausência de recibos confirmada pelo
+  remetente, scheduler e recuperação. Sessão anterior preservada. Evidências em
+  [ETAPA_3.md](ETAPA_3.md); player/instalação em aparelhos reais permanecem na etapa 4.
 
-## Decisões abertas
+## Decisões e pendências
 
-- Escolha do domínio/subdomínio fixo do Cloudflare Tunnel para homologação local.
+- Hostname fixo do webhook definido e validado na etapa 3. Origem da aplicação
+  móvel aprovada e configurada: https://myzap-dev.idevs.com.br na estação.
+- Recibos opcionais/ação explícita mantidos na etapa 4. Regra aprovada: confirmar
+  reprodução também confirma leitura daquele áudio, com aviso explícito, mesmo
+  se a preferência geral de leitura estiver desligada. Ver [etapa 4](ETAPA_4.md).
 - Implantação em servidor adiada até solicitação do usuário; definir destino nessa ocasião.
 - Interface futura de administração e recuperação autônoma de acesso.
   Base inicial definida em ETAPA_1.md: convite e recuperação administrativa por CLI local.

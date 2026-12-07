@@ -1,0 +1,203 @@
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import type { ConversationItem, ConversationPage, MessageItem, MessagePage, ReceiptCommand, ReceiptRequest, UserPreferences } from '@myzap/contracts';
+import { api } from './api.js';
+
+const time=(value:string|null)=>value?new Intl.DateTimeFormat('pt-BR',{hour:'2-digit',minute:'2-digit'}).format(new Date(value)):'';
+const title=(c:ConversationItem)=>c.name||c.displayName||(c.kind==='group'?'Grupo sem nome':'Conversa sem nome');
+const commandLabels:Record<string,string>={pending:'Confirmação pendente…',done:'Confirmação enviada.',failed:'Não foi possível enviar a confirmação.',cancelled:'Confirmação cancelada pela preferência atual.',unknown:'Resultado da confirmação desconhecido. Não reenviamos automaticamente.'};
+
+function Publication({message,loaded,onOpen}:{message:MessageItem;loaded:boolean;onOpen:()=>void}){
+  const original=message.publication;
+  const labels:Record<string,string>={image:'Imagem',audio:'Áudio',document:'Arquivo',reaction:'Reação',comment:'Comentário'};
+  return original?<blockquote><strong>Publicação original</strong><p>{original.contentState==='revoked'?'Mensagem apagada':original.body??labels[original.type]??'Conteúdo indisponível'}</p>{loaded&&<button className="secondary" onClick={onOpen}>Ver publicação original</button>}</blockquote>:<p className="muted">{message.replyTo?'Publicação original não disponível no histórico local.':'Publicação original não identificada.'}</p>;
+}
+
+function ReactionDetails({message,onClose}:{message:MessageItem;onClose:()=>void}){
+  const dialog=useRef<HTMLDialogElement>(null),titleId=useId();
+  useEffect(()=>{const el=dialog.current!;el.showModal();return()=>el.close();},[]);
+  return <dialog ref={dialog} className="reaction-dialog" aria-labelledby={titleId} onClose={onClose}>
+    <div className="reaction-dialog-heading"><h3 id={titleId}>Reações ({message.reactions?.length??0})</h3><button className="secondary" onClick={()=>dialog.current?.close()} aria-label="Fechar reações">Fechar</button></div>
+    <ul>{message.reactions?.length?message.reactions.map(r=><li key={r.id}><span className="reaction-emoji" aria-label={r.emoji??'Emoji indisponível'}>{r.emoji??'?'}</span><span>{r.name}</span></li>):<li>Nenhuma reação ativa.</li>}</ul>
+  </dialog>;
+}
+
+function CommentDetails({message,onClose,onSeen}:{message:MessageItem;onClose:()=>void;onSeen:(ids:string[])=>Promise<void>}){
+  const dialog=useRef<HTMLDialogElement>(null),list=useRef<HTMLUListElement>(null),titleId=useId(),seen=useRef(new Set<string>());
+  useEffect(()=>{const el=dialog.current!;el.showModal();return()=>el.close();},[]);
+  useEffect(()=>{
+    const root=list.current;if(!root)return;
+    const observer=new IntersectionObserver(entries=>{
+      if(document.hidden)return;
+      const ids=entries.filter(e=>e.isIntersecting&&e.intersectionRect.height>0).map(e=>(e.target as HTMLElement).dataset.commentId!).filter(id=>!seen.current.has(id)).slice(0,100);
+      if(ids.length){ids.forEach(id=>seen.current.add(id));void onSeen(ids).catch(()=>ids.forEach(id=>seen.current.delete(id)));}
+    },{root,threshold:0});
+    for(const el of root.querySelectorAll('[data-comment-id]'))observer.observe(el);
+    return()=>observer.disconnect();
+  },[message.comments,onSeen]);
+  return <dialog ref={dialog} className="reaction-dialog comment-dialog" aria-labelledby={titleId} onClose={onClose}>
+    <div className="reaction-dialog-heading"><h3 id={titleId}>Comentários ({message.comments?.length??0})</h3><button className="secondary" onClick={()=>dialog.current?.close()} aria-label="Fechar comentários">Fechar</button></div>
+    <ul ref={list}>{message.comments?.length?message.comments.map(c=><li key={c.id} data-comment-id={c.id}><div className="comment-heading"><strong>{c.name}</strong><time>{time(c.sentAt)}</time></div><p className={c.contentState==='revoked'||c.body===null?'muted':'message-body'}>{c.contentState==='revoked'?'Comentário apagado':c.body??'Texto do comentário indisponível.'}</p>{c.editedAt&&c.contentState!=='revoked'&&<small>editado</small>}</li>):<li>Nenhum comentário disponível.</li>}</ul>
+  </dialog>;
+}
+
+function AudioMessage({message,account,onPlayed,playbackConsent}:{message:MessageItem;account:string;onPlayed:(id:string,revision:number)=>void;playbackConsent:()=>number|null}){
+  const [alternate,setAlternate]=useState(false),[failed,setFailed]=useState(false);
+  const audio=useRef<HTMLAudioElement>(null),consent=useRef<number|null>(null);
+  useEffect(()=>{const el=audio.current;return()=>{if(el){el.pause();el.removeAttribute("src");el.load();}};},[]);
+  useEffect(()=>{const el=audio.current;if(el&&!el.canPlayType(message.mimeType??'audio/ogg'))setAlternate(true);},[message.mimeType]);
+  return <div className="audio-message"><audio ref={audio} controls preload="none" aria-label="Áudio recebido"
+    src={`/api/accounts/${account}/media/${message.mediaId}?format=${alternate?'mp3':'original'}`}
+    onPlay={event=>{consent.current=playbackConsent();for(const other of document.querySelectorAll('audio'))if(other!==event.currentTarget)other.pause();}}
+    onPlaying={()=>{if(consent.current!==null)onPlayed(message.id,consent.current);}} onError={()=>setFailed(true)}/>
+    {failed&&<p role="alert">Não foi possível reproduzir este áudio. <button className="secondary" onClick={()=>{setFailed(false);if(alternate)audio.current?.load();else setAlternate(true);}}>{alternate?'Tentar novamente':'Usar formato compatível'}</button></p>}
+  </div>;
+}
+
+export function Inbox({account}:{account:string}){
+  const [conversations,setConversations]=useState<ConversationItem[]>([]),[conversationCursor,setConversationCursor]=useState<string|null>(null);
+  const [selected,setSelected]=useState<ConversationItem|null>(null),[messages,setMessages]=useState<MessageItem[]>([]),[messageCursor,setMessageCursor]=useState<string|null>(null);
+  const [preferences,setPreferences]=useState<UserPreferences|null>(null),[settings,setSettings]=useState(false);
+  const [reactionMessage,setReactionMessage]=useState<string|null>(null);
+  const [commentMessage,setCommentMessage]=useState<string|null>(null);
+  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
+  const [online,setOnline]=useState(navigator.onLine),[stream,setStream]=useState('Conectando…'),[syncStatus,setSyncStatus]=useState(''),[connectionStatus,setConnectionStatus]=useState(''),[newMessages,setNewMessages]=useState(false);
+  const currentConversations=useRef(conversations);currentConversations.current=conversations;
+  const pane=useRef<HTMLDivElement>(null),selection=useRef(selected),currentMessages=useRef(messages),prefs=useRef(preferences);
+  selection.current=selected;currentMessages.current=messages;prefs.current=preferences;
+  const controller=useRef(new AbortController()),refreshing=useRef(false),refreshAgain=useRef(false),nearBottom=useRef(true),anchor=useRef<number|null>(null),initialScroll=useRef(true);
+  const visible=useRef(new Set<string>()),marked=useRef(new Set<string>()),suppressAutomatic=useRef(new Set<string>()),played=useRef(new Set<string>());
+  const queued=useRef(new Set<string>()),markTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
+  const conversationButton=useRef<HTMLButtonElement>(null);
+  const request=useCallback(<T,>(path:string,body?:unknown)=>api<T>(path,body,controller.current.signal),[]);
+  const refresh=useCallback(async()=>{
+    if(refreshing.current){refreshAgain.current=true;return;}
+    refreshing.current=true;
+    try {
+      do {
+        refreshAgain.current=false;const current=selection.current;
+        const [page,p,connection]=await Promise.all([request<ConversationPage>(`/accounts/${account}/conversations`),request<UserPreferences>('/preferences'),request<{status:string|null;lastError:string|null}>(`/accounts/${account}/overview`)]);
+        const fresh=[...page.items];let listCursor=page.nextCursor;const wantedConversations=Math.max(30,currentConversations.current.length);
+        while(listCursor&&fresh.length<wantedConversations){const older:ConversationPage=await request<ConversationPage>(`/accounts/${account}/conversations?cursor=${encodeURIComponent(listCursor)}`);fresh.push(...older.items);listCursor=older.nextCursor;}
+        setConversations(fresh);setConversationCursor(listCursor);setPreferences(old=>!old||p.revision>=old.revision?p:old);setSyncStatus(page.syncStatus);setConnectionStatus(connection.lastError?'unavailable':connection.status??'');
+        if(current){
+          const wanted=Math.max(30,currentMessages.current.length);let cursor:string|null=null;const all:MessageItem[]=[];let nextConversation:MessagePage["conversation"];
+          do{const next:MessagePage=await request<MessagePage>(`/accounts/${account}/conversations/${current.id}/messages${cursor?'?cursor='+encodeURIComponent(cursor):''}`);all.push(...next.items);nextConversation=next.conversation;cursor=next.nextCursor;}while(cursor&&all.length<wanted);
+          if(selection.current?.id===current.id){
+            if(!nearBottom.current&&all.some(m=>!currentMessages.current.some(old=>old.id===m.id)))setNewMessages(true);
+            setMessages(all.reverse());setMessageCursor(cursor);if(nextConversation){setSelected(old=>old?{...old,...nextConversation}:old);}
+          }
+        }
+        setError('');
+      }while(refreshAgain.current&&!controller.current.signal.aborted);
+    }catch(e){if(!controller.current.signal.aborted)setError(e instanceof Error?e.message:'Não foi possível atualizar.');}
+    finally{refreshing.current=false;if(!controller.current.signal.aborted)setLoading(false);}
+  },[account,request]);
+  useEffect(()=>{
+    controller.current=new AbortController();let source:EventSource|undefined;
+    const connect=()=>{
+      source?.close();if(document.hidden||!navigator.onLine)return;
+      source=new EventSource(`/api/accounts/${account}/events`);
+      source.addEventListener('invalidate',()=>{setStream('Atualizado');void refresh();});
+      source.addEventListener('expired',()=>{source?.close();window.dispatchEvent(new Event('myzap:expired'));});
+      source.onerror=()=>{setStream('Reconectando…');void request(`/accounts/${account}/overview`).catch(()=>{});};
+    };
+    const visibility=()=>{if(document.hidden){source?.close();for(const el of document.querySelectorAll('audio'))el.pause();}else{connect();void refresh();}};
+    const network=()=>{setOnline(navigator.onLine);connect();if(navigator.onLine)void refresh();};
+    const fallback=setInterval(()=>{if(!document.hidden&&navigator.onLine&&source?.readyState!==EventSource.OPEN)void refresh();},15000);
+    document.addEventListener('visibilitychange',visibility);window.addEventListener('online',network);window.addEventListener('offline',network);
+    connect();void refresh();
+    return()=>{controller.current.abort();source?.close();clearInterval(fallback);clearTimeout(markTimer.current);document.removeEventListener('visibilitychange',visibility);window.removeEventListener('online',network);window.removeEventListener('offline',network);};
+  },[account,refresh,request]);
+  useEffect(()=>{initialScroll.current=true;nearBottom.current=true;visible.current.clear();marked.current.clear();queued.current.clear();clearTimeout(markTimer.current);setMessages([]);setMessageCursor(null);setReactionMessage(null);setCommentMessage(null);setNewMessages(false);setNotice('');void refresh();},[selected?.id,refresh]);
+  useEffect(()=>{if(reactionMessage&&!messages.some(m=>m.id===reactionMessage))setReactionMessage(null);},[messages,reactionMessage]);
+  useEffect(()=>{if(commentMessage&&!messages.some(m=>m.id===commentMessage))setCommentMessage(null);},[messages,commentMessage]);
+  const markCommentsSeen=useCallback(async(ids:string[])=>{const c=selection.current;if(c)await request(`/accounts/${account}/conversations/${c.id}/local-read`,{messageIds:ids});},[account,request]);
+  useLayoutEffect(()=>{const el=pane.current;if(!el)return;if(anchor.current!==null){el.scrollTop+=el.scrollHeight-anchor.current;anchor.current=null;}else if(initialScroll.current||nearBottom.current){el.scrollTop=el.scrollHeight;initialScroll.current=false;}},[messages]);
+
+  const receipt=useCallback(async(ids:string[],type:'read'|'played',reason:ReceiptRequest['reason'])=>{
+    const c=selection.current,p=prefs.current;if(!c||!p?.receiptsAvailable||!ids.length)return;
+    try {
+      let command=await request<ReceiptCommand>(`/accounts/${account}/conversations/${c.id}/receipts`,{messageIds:ids,requestKey:crypto.randomUUID(),type,reason,preferenceRevision:p.revision});
+      setNotice(commandLabels[command.status]??'Confirmação pendente…');
+      for(let attempt=0;attempt<60&&command.status==='pending'&&!controller.current.signal.aborted;attempt++){
+        await new Promise<void>(resolve=>{const timer=setTimeout(resolve,750);controller.current.signal.addEventListener('abort',()=>{clearTimeout(timer);resolve();},{once:true});});
+        if(controller.current.signal.aborted)return;
+        command=await request<ReceiptCommand>(`/accounts/${account}/receipt-commands/${command.id}`);setNotice(commandLabels[command.status]??'Confirmação pendente…');
+      }
+    }catch(e){if(!controller.current.signal.aborted)setError(e instanceof Error?e.message:'Não foi possível confirmar.');}
+  },[account,request]);
+  useEffect(()=>{
+    const root=pane.current;if(!root||!selected)return;
+    const observer=new IntersectionObserver(entries=>{
+      if(document.hidden)return;
+      for(const entry of entries)if(entry.isIntersecting){const id=(entry.target as HTMLElement).dataset.messageId!;visible.current.add(id);const m=currentMessages.current.find(m=>m.id===id);if(m?.direction==='incoming'&&!marked.current.has(id)){marked.current.add(id);queued.current.add(id);}}
+      if(queued.current.size){clearTimeout(markTimer.current);markTimer.current=setTimeout(()=>{
+        if(document.hidden)return;const ids=[...queued.current].slice(0,100);queued.current.clear();const conversation=selection.current;
+        if(!conversation)return;
+        void request(`/accounts/${account}/conversations/${conversation.id}/local-read`,{messageIds:ids}).catch(()=>{for(const id of ids)marked.current.delete(id);});
+        const automatic=ids.filter(id=>!suppressAutomatic.current.has(id)&&currentMessages.current.find(m=>m.id===id)?.contentState==='available');
+        if(prefs.current?.sendReadReceipts)void receipt(automatic,'read','visible');
+      },180);}
+    },{root,threshold:.5});
+    for(const el of root.querySelectorAll('[data-message-id]'))observer.observe(el);
+    return()=>observer.disconnect();
+  },[messages,selected,account,request,receipt]);
+  async function older(){if(!selected||!messageCursor||busy)return;setBusy(true);const id=selected.id;
+    try{const page=await request<MessagePage>(`/accounts/${account}/conversations/${id}/messages?cursor=${encodeURIComponent(messageCursor)}`);if(selection.current?.id!==id)return;anchor.current=pane.current?.scrollHeight??null;setMessages(old=>{const ids=new Set(old.map(m=>m.id));return [...page.items.reverse().filter(m=>!ids.has(m.id)),...old];});setMessageCursor(page.nextCursor);}
+    catch{setError('Não foi possível carregar mensagens anteriores.');}finally{setBusy(false);}
+  }
+  async function moreConversations(){if(!conversationCursor||busy)return;setBusy(true);try{const p=await request<ConversationPage>(`/accounts/${account}/conversations?cursor=${encodeURIComponent(conversationCursor)}`);setConversations(old=>[...old,...p.items.filter(c=>!old.some(o=>o.id===c.id))]);setConversationCursor(p.nextCursor);}catch{setError('Não foi possível carregar conversas.');}finally{setBusy(false);}}
+  async function togglePreference(key:'sendReadReceipts'|'sendPlayedReceipts'){
+    if(!preferences||busy)return;
+    if(key==='sendPlayedReceipts'&&!preferences.sendPlayedReceipts&&!window.confirm('Confirmar reprodução também confirma a leitura daquele áudio. Deseja ativar?'))return;
+    setBusy(true);suppressAutomatic.current=new Set(messages.map(m=>m.id));
+    try{const next=await request<UserPreferences>('/preferences',{sendReadReceipts:preferences.sendReadReceipts,sendPlayedReceipts:preferences.sendPlayedReceipts,[key]:!preferences[key]});setPreferences(next);prefs.current=next;if(next.sendPlayedReceipts)for(const audio of document.querySelectorAll('audio'))if(!audio.paused){const id=audio.closest<HTMLElement>('[data-message-id]')?.dataset.messageId;if(id)played.current.add(id+':'+next.revision);}}
+    catch{setError('Não foi possível salvar a preferência.');}finally{setBusy(false);}
+  }
+  return <section className={`inbox ${selected?'has-selection':''}`} aria-label="Conversas">
+    <aside className="conversation-list"><div className="inbox-heading"><h2>Conversas</h2><button className="secondary" onClick={()=>setSettings(!settings)}>Preferências</button></div>
+      <p className="connection-state" role="status">{!online?'Sem conexão com a rede':connectionStatus==='connected'?stream:connectionStatus==='unavailable'?'WhatsApp indisponível · histórico local':'Verifique o vínculo do WhatsApp'} · Histórico parcial{syncStatus==='failed'?' · Falha na sincronização':''}</p>
+      {settings&&<div className="preferences"><h3>Confirmações no WhatsApp</h3><p>Abrir conversas e ouvir áudios não envia confirmações por padrão.</p>
+        <label><input type="checkbox" checked={preferences?.sendReadReceipts??false} disabled={!preferences?.receiptsAvailable||busy} onChange={()=>void togglePreference('sendReadReceipts')}/>Confirmar novas visualizações</label>
+        <label><input type="checkbox" checked={preferences?.sendPlayedReceipts??false} disabled={!preferences?.receiptsAvailable||busy} onChange={()=>void togglePreference('sendPlayedReceipts')}/>Confirmar reprodução e leitura daquele áudio</label>
+        {!preferences?.receiptsAvailable&&<p>O envio de confirmações ainda não está disponível.</p>}
+        <p>Para instalar: no iPhone, Compartilhar → Adicionar à Tela de Início. No Android, use a opção Instalar do navegador.</p></div>}
+      {loading&&<p role="status">Carregando conversas…</p>}
+      {!loading&&!conversations.length&&<p className="inbox-empty">Nenhuma conversa no histórico local.</p>}
+      <nav aria-label="Lista de conversas">{conversations.map(c=><button ref={selected?.id===c.id?conversationButton:undefined} key={c.id} className={`conversation ${selected?.id===c.id?'active':''}`} onClick={()=>setSelected(c)} aria-current={selected?.id===c.id?'page':undefined}>
+        <span className="avatar" aria-hidden="true">{c.kind==='group'?'G':title(c).slice(0,1)}</span><span className="conversation-copy"><strong>{title(c)}</strong><small>{c.kind==='group'?'Grupo · ':''}{c.preview??'Sem mensagens'}</small></span><span className="conversation-meta"><time>{time(c.activityAt)}</time>{c.unreadCount>0&&<b aria-label={`${c.unreadCount} não lidas`}>{c.unreadCount}</b>}</span>
+      </button>)}</nav>
+      {conversationCursor&&<button className="secondary load-more" disabled={busy} onClick={()=>void moreConversations()}>Mais conversas</button>}
+      <button className="secondary load-more" disabled={busy||!online} onClick={async()=>{setBusy(true);try{await request(`/accounts/${account}/sync`,{});setNotice('Sincronização solicitada.');void refresh();}catch{setError('Não foi possível sincronizar.');}finally{setBusy(false);}}}>Atualizar histórico{syncStatus==='pending'?' · sincronizando':''}</button>
+    </aside>
+    <section className="conversation-view" aria-label={selected?title(selected):'Selecione uma conversa'}>{selected?<>
+      <div className="chat-heading"><button className="secondary back" onClick={()=>{setSelected(null);conversationButton.current?.focus();}}>Voltar</button><h3>{title(selected)}</h3>
+        <button className="secondary mark-read" disabled={!preferences?.receiptsAvailable} onClick={()=>{const ids=messages.filter(m=>visible.current.has(m.id)&&m.direction==='incoming'&&m.contentState==='available').map(m=>m.id).slice(0,100);if(ids.length&&window.confirm('Enviar confirmação de leitura das mensagens exibidas ao WhatsApp?'))void receipt(ids,'read','explicit');}}>Marcar exibidas como lidas</button></div>
+      <div ref={pane} className="messages" onScroll={()=>{const e=pane.current!;nearBottom.current=e.scrollHeight-e.scrollTop-e.clientHeight<80;if(nearBottom.current)setNewMessages(false);}}>
+        {messageCursor&&<button className="secondary load-more" disabled={busy} onClick={()=>void older()}>Mensagens anteriores</button>}
+        {!messages.length&&<p className="inbox-empty">Nenhuma mensagem disponível nesta conversa.</p>}
+        {messages.map(m=><article key={m.id} tabIndex={-1} data-message-id={m.id} className={`message ${m.direction==='outgoing'?'outgoing':'incoming'}`}>
+          {selected.kind==='group'&&m.participant&&<p className="participant">{m.participantName??m.participant}</p>}
+          {m.replyTo&&!['reaction','comment'].includes(m.type)&&<blockquote>{messages.find(quoted=>quoted.id===m.replyTo)?.body??'Mensagem citada não disponível nesta página'}</blockquote>}
+          {m.contentState==='revoked'?<p className="muted">Mensagem apagada</p>:['reaction','comment'].includes(m.type)?<>
+            <p>{m.type==='reaction'?(m.body===null?'Reação a uma publicação':m.body===''?'Reação removida':`Reação ${m.body}`):'Comentário em uma publicação'}</p>
+            {m.type==='comment'&&m.body!==null&&<p className="message-body">{m.body}</p>}
+            {m.body===null&&<p className="muted">{m.type==='reaction'?'Emoji indisponível.':'Texto do comentário indisponível.'}</p>}
+            <Publication message={m} loaded={messages.some(original=>original.id===m.publication?.id)} onOpen={()=>{const target=Array.from(pane.current?.querySelectorAll<HTMLElement>('[data-message-id]')??[]).find(el=>el.dataset.messageId===m.publication?.id);target?.scrollIntoView({behavior:'smooth',block:'center'});target?.focus({preventScroll:true});}}/>
+          </>:m.type==='unsupported'?<p>Mensagem não suportada</p>:<>
+            {m.body&&<p className="message-body">{m.body}</p>}
+            {m.type==='audio'&&m.mediaId&&<AudioMessage key={m.mediaId} message={m} account={account} playbackConsent={()=>prefs.current?.sendPlayedReceipts?prefs.current.revision:null} onPlayed={(id,revision)=>{const p=prefs.current;if(m.direction==='incoming'&&p?.sendPlayedReceipts&&p.revision===revision&&!played.current.has(id+':'+p.revision)){played.current.add(id+':'+p.revision);void receipt([id],'played','playback');}}}/>}
+            {m.mediaId&&m.type!=='audio'&&<a href={`/api/accounts/${account}/media/${m.mediaId}`} target="_blank" rel="noopener noreferrer">{m.type==='image'?'Abrir imagem':'Baixar arquivo'}</a>}
+          </>}
+          <div className="message-meta"><time>{time(m.sentAt)}</time>{m.editedAt&&<span>editada</span>}{m.direction==='outgoing'&&<span>{m.ackError?'erro':(m.ack??0)>=3?'lida':(m.ack??0)>=2?'entregue':'enviada'}</span>}</div>
+          <div className="message-addons">{!!m.reactions?.length&&<button className="reaction-summary" aria-label={`Ver ${m.reactions.length} ${m.reactions.length===1?'reação':'reações'}`} onClick={()=>setReactionMessage(m.id)}><span aria-hidden="true">{[...new Set(m.reactions.map(r=>r.emoji??'?'))].slice(0,3).join(' ')}</span><span className="reaction-total">{m.reactions.length}</span></button>}
+          {!!m.comments?.length&&<button className="reaction-summary comment-summary" aria-label={`Ver ${m.comments.length} ${m.comments.length===1?'comentário':'comentários'}`} onClick={()=>setCommentMessage(m.id)}><span aria-hidden="true">💬</span><span>{m.comments.length} {m.comments.length===1?'comentário':'comentários'}</span></button>}</div>
+        </article>)}
+      </div>{newMessages&&<button className="new-messages" onClick={()=>{pane.current?.scrollTo({top:pane.current.scrollHeight,behavior:'smooth'});setNewMessages(false);}}>Novas mensagens ↓</button>}
+      <p className="read-only-note">Consulta de histórico · envio de mensagens ainda indisponível.</p>
+    </>:<div className="choose-conversation"><span className="brand">m<span>z</span></span><h2>Suas conversas, no seu ritmo.</h2><p>Escolha uma conversa para consultar o histórico.</p></div>}</section>
+    {error&&<p className="error inbox-feedback" role="alert">{error}</p>}{notice&&<p className="notice inbox-feedback" role="status">{notice}</p>}
+    {reactionMessage&&messages.find(m=>m.id===reactionMessage)&&<ReactionDetails message={messages.find(m=>m.id===reactionMessage)!} onClose={()=>setReactionMessage(null)}/>}
+    {commentMessage&&messages.find(m=>m.id===commentMessage)&&<CommentDetails message={messages.find(m=>m.id===commentMessage)!} onClose={()=>setCommentMessage(null)} onSeen={markCommentsSeen}/>}
+  </section>;
+}

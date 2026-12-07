@@ -5,6 +5,10 @@ import { acquireLock, backupDatabase, restoreDatabase, openDatabase, migrate, is
 import { persistence } from './persistence/repositories.js';
 import { AuthService } from './auth.js';
 import { passwordSchema } from '@myzap/contracts';
+import { repairConversations } from './integration/repair.js';
+import { repairParticipants } from './integration/repair-participants.js';
+import { repairMessageKinds } from './integration/repair-message-kinds.js';
+import { repairAddonContent } from './integration/repair-addon-content.js';
 
 async function hiddenPassword(prompt: string): Promise<string> {
   if (!process.stdin.isTTY) throw new Error('Redefinição de senha exige terminal interativo.');
@@ -29,7 +33,7 @@ async function main() {
     db: { type: 'string' }, source: { type: 'string' }, destination: { type: 'string' }, email: { type: 'string' },
   } });
   const command = positionals[0];
-  if (positionals.length !== 1 || !['migrate', 'backup', 'restore', 'invite', 'reset-password'].includes(command ?? '')) throw new Error('Comando inválido. Consulte o README.');
+  if (positionals.length !== 1 || !['migrate', 'backup', 'restore', 'invite', 'reset-password','repair-conversations','repair-participants','repair-message-kinds','repair-addon-content'].includes(command ?? '')) throw new Error('Comando inválido. Consulte o README.');
   if (command === 'restore') {
     if (!values.source || !values.destination) throw new Error('Informe --source e --destination.');
     await restoreDatabase(resolve(values.source), resolve(values.destination));
@@ -47,6 +51,10 @@ async function main() {
     connection = openDatabase(path);
     if (command === 'migrate') { await migrate(connection); console.log('Migrations atualizadas.'); return; }
     if (!await isReady(connection)) throw new Error('Execute db:migrate antes do comando administrativo.');
+    if(command==='repair-conversations'){console.log(JSON.stringify(await repairConversations(connection,config)));return;}
+    if(command==='repair-participants'){console.log(JSON.stringify(await repairParticipants(connection,config)));return;}
+    if(command==='repair-message-kinds'){console.log(JSON.stringify(await repairMessageKinds(connection)));return;}
+    if(command==='repair-addon-content'){console.log(JSON.stringify(await repairAddonContent(connection,config)));return;}
     if (!values.email) throw new Error('Informe --email.');
     const auth = new AuthService(persistence(connection.db), () => new Date(), config.sessionHours, config.inviteHours);
     if (command === 'invite') {

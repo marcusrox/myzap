@@ -1,6 +1,9 @@
 import type { Config } from '../config.js';
 import { IntegrationError, record, requireManaged, type Gateway, type ManagedAccount, type RemoteSession, type SessionConfiguration, type QrChallenge } from './model.js';
-import { normalizeConversation, normalizeMessage } from './normalize.js';
+import { normalizeConversation, normalizeMessage,canonicalChatId } from './normalize.js';
+import type { Conversation } from './model.js';
+import type {RemoteMessage} from './model.js';
+import {recoverAddon} from './addon-crypto.js';
 export type HttpTransport=(url:string,init:RequestInit)=>Promise<Response>;
 const enc=encodeURIComponent;
 export function validateMediaUrl(base:string,value:string):URL {
@@ -86,9 +89,35 @@ export class WahaGateway implements Gateway {
     this.authorize(a);const value=await this.json(`/api/${enc(a.externalSessionId)}/chats?limit=${limit}&offset=${offset}`,'GET');
     if(!Array.isArray(value))throw new IntegrationError('PROVIDER_RESPONSE_INVALID');return value.map(v=>normalizeConversation(v,new Date().toISOString()));
   }
+  async getConversationInfo(a:ManagedAccount,c:Conversation){
+    this.authorize(a);if(c.accountId!==a.id||!['group','direct'].includes(c.kind))throw new IntegrationError('RESOURCE_NOT_FOUND');
+    let contactId=c.externalId;const aliases:string[]=[];
+    if(c.kind==='direct'&&contactId.endsWith('@lid')){
+      const mapping=record(await this.json(`/api/${enc(a.externalSessionId)}/lids/${enc(contactId)}`,'GET'));
+      if(mapping.lid===contactId&&typeof mapping.pn==='string'&&mapping.pn.endsWith('@c.us')){contactId=mapping.pn;aliases.push(contactId);}
+    }
+    const p=record(await this.json(c.kind==='group'?`/api/${enc(a.externalSessionId)}/groups/${enc(c.externalId)}`:`/api/contacts?session=${enc(a.externalSessionId)}&contactId=${enc(contactId)}`,'GET'));
+    if(c.kind==='group'){
+      if(typeof p.JID==='string'&&p.JID!==c.externalId)throw new IntegrationError('PROVIDER_RESPONSE_INVALID');
+      return {name:typeof p.Name==='string'&&p.Name.trim()?p.Name.trim():null,aliases:[],nameRank:100};
+    }
+    const returned=typeof p.id==='string'?canonicalChatId(p.id):contactId;
+    const pair=c.externalId.endsWith('@lid')&&returned.endsWith('@c.us')||c.externalId.endsWith('@c.us')&&returned.endsWith('@lid');
+    if(returned!==c.externalId&&!pair)throw new IntegrationError('PROVIDER_RESPONSE_INVALID');
+    const saved=typeof p.name==='string'&&p.name.trim()?p.name.trim():null;
+    return {name:saved??(typeof p.pushname==='string'&&p.pushname.trim()?p.pushname.trim():null),aliases:[...new Set([...aliases,...(pair?[returned]:[])])],nameRank:saved?90:10};
+  }
   async listMessages(a:ManagedAccount,chatId:string,offset:number,limit:number){
     this.authorize(a);const value=await this.json(`/api/${enc(a.externalSessionId)}/chats/${enc(chatId)}/messages?limit=${limit}&offset=${offset}&downloadMedia=false`,'GET');
     if(!Array.isArray(value))throw new IntegrationError('PROVIDER_RESPONSE_INVALID');return value.map(v=>normalizeMessage({...record(v),chatId}));
+  }
+  async recoverMessage(a:ManagedAccount,m:RemoteMessage):Promise<RemoteMessage>{
+    this.authorize(a);if(!m.encryptedAddon||!m.replyTo||!m.contentUnavailable)return m;
+    const original=await this.json(`/api/${enc(a.externalSessionId)}/chats/${enc(m.chatId)}/messages/${enc(m.replyTo)}?downloadMedia=false`,'GET');
+    if(!original)return m;
+    const normalized=normalizeMessage(original);
+    if(normalized.externalId!==m.replyTo||![m.chatId,...m.chatAliases??[]].includes(normalized.chatId)||normalized.unsupported)return m;
+    return recoverAddon(m,original);
   }
   async getMessageMedia(a:ManagedAccount,chatId:string,messageId:string){
     this.authorize(a);const p=record(await this.json(`/api/${enc(a.externalSessionId)}/chats/${enc(chatId)}/messages/${enc(messageId)}?downloadMedia=true`,'GET'));const m=record(p.media);
