@@ -123,15 +123,18 @@ Especificação: [ETAPA_4.md](ETAPA_4.md), implementada localmente em 07/12/2026
 PWA entregue em https://myzap-dev.idevs.com.br. Recibos opcionais desligados por
 padrão; confirmar reprodução inclui leitura daquele áudio com aviso explícito.
 Usuário confirmou lista, mensagens e áudio nos dois aparelhos: iPhone/iOS 27.2 e
-Galaxy S21 atualizado. Faltam modelo do iPhone, versão exata do Android e os demais
-cenários físicos; homologação completa ainda pendente.
+Galaxy S21 atualizado. Em 09/12/2026 confirmou também fotos/zoom, áudio com
+avanço/retrocesso, histórico, retorno do segundo plano/bloqueio, recuperação da
+rede e logout nos dois aparelhos. Recibos desligados e autorizados ainda não
+testados; faltam modelo do iPhone e versões atuais dos sistemas. Uso do formato
+alternativo de áudio não explicitado; homologação completa ainda pendente.
 
 Evidências locais: lint, tipos, build, 98 testes Vitest e sete E2E aprovados.
 Migrations 005–008 aplicadas com backup e preservação dos vínculos e dados do piloto.
 Usuário confirmou instalação nos dois aparelhos, nomes de grupos e ausência de
 duplicações percebidas. Nomes dos remetentes de grupos corrigidos posteriormente;
-validação visual dessa correção pendente. Histórico, áudio avançado e segundo plano
-serão testados pelo usuário depois.
+validação visual dessa correção pendente. Os testes físicos gerais posteriores
+estão registrados acima e detalhados em ETAPA_4.md.
 SSE, histórico paginado, leitura local, áudio/MP3 privado e cache público da PWA
 implementados. Detalhes e limites estão em ETAPA_4.md.
 

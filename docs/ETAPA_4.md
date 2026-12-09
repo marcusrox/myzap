@@ -1,8 +1,9 @@
 # Etapa 4 — PWA utilizável
 
 Data da revisão: 09/12/2026. Estado: implementação local entregue para homologação
-em aparelhos reais. Lista, mensagens e áudio confirmados pelo usuário nos dois
-aparelhos; os demais cenários físicos continuam pendentes.
+em aparelhos reais. Lista, mensagens, fotos/zoom, áudio com avanço/retrocesso,
+histórico, retorno do segundo plano/bloqueio, recuperação da rede e logout
+confirmados pelo usuário nos dois aparelhos. Testes de recibos ainda pendentes.
 Referências: [PRD](PRD.md), [arquitetura](ARCHITECTURE.md),
 [plano](IMPLEMENTATION.md) e [homologação anterior](ETAPA_3.md).
 
@@ -29,11 +30,31 @@ imagens e citações, zoom, recuperação de falhas, foco, histórico, áudio, r
 logout, atualização de conversas e cache público da PWA. Capturas da interface
 clara, ajustes escuros e visualizador móvel inspecionadas.
 
-Esta revisão não substitui a homologação física: continuam pendentes seek e
-alternativa de áudio, retorno do segundo plano, rede/logout e recibos controlados
-no iPhone e Android, com identificação dos aparelhos e confirmação do remetente.
+Na revisão automatizada, a homologação física ainda estava pendente; o resultado
+posterior informado pelo usuário está registrado na seção seguinte.
 Sem nova migration, alteração de dados do piloto ou implantação nesta revisão.
 Notificações e envio continuam na etapa 5.
+
+## Resultado dos testes físicos informado em 09/12/2026
+
+Usuário informou os seguintes resultados para Samsung Galaxy S21 e iPhone:
+
+| Cenário | Resultado informado |
+| --- | --- |
+| Fotos e zoom | OK |
+| Áudio e avanço/retrocesso | OK |
+| Histórico | OK |
+| Retorno do segundo plano e bloqueio | OK |
+| Recuperação da rede | OK |
+| Logout | OK |
+| Ausência de recibos com preferências desligadas | Ainda não testado |
+| Recibos autorizados | Ainda não testado |
+
+O relato não especifica uso do formato alternativo de áudio, modelo do iPhone
+ou versões atuais dos sistemas. iOS 27.2 foi informado anteriormente; não foi
+reconfirmado neste retorno. Não considerar os testes de recibos aprovados nem a
+homologação completa. Validar com o remetente na conversa controlada; confirmar
+reprodução também confirma leitura daquele áudio.
 
 ## Decisões confirmadas e detalhes pendentes
 
@@ -564,6 +585,8 @@ Os 98 testes automatizados e sete E2E cobrem ordenação, autores repetidos, edi
 revogação, texto indisponível, aliases, paginação, isolamento, leitura local e
 atualização do dialog sem recibos. Layout inspecionado com dados sintéticos.
 
-Pendente: homologar seek/alternativa de áudio, retorno do segundo plano,
-rede/logout e recibos controlados no iPhone e no Android reais; registrar suas
-versões e confirmação do remetente. A emulação Chromium não comprova esses itens.
+Atualização em 09/12/2026: usuário confirmou áudio com avanço/retrocesso,
+retorno do segundo plano/bloqueio e rede/logout no iPhone e Galaxy S21.
+Recibos desligados e autorizados ainda não foram testados; formato alternativo
+de áudio não foi explicitado. Resultados e identificação pendente dos aparelhos
+estão na seção de testes físicos acima.
