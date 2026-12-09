@@ -56,6 +56,10 @@ reconfirmado neste retorno. Não considerar os testes de recibos aprovados nem a
 homologação completa. Validar com o remetente na conversa controlada; confirmar
 reprodução também confirma leitura daquele áudio.
 
+Decisão posterior em 09/12/2026: usuário adiou os testes físicos de recibos para
+iniciar a especificação da etapa 5. Permanecem pendentes; não bloqueiam esse avanço
+nem devem ser convertidos em resultados aprovados.
+
 ## Decisões confirmadas e detalhes pendentes
 
 - Confirmado: manter aplicação na estação, em `https://myzap-dev.idevs.com.br`,

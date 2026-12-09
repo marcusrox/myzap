@@ -1,8 +1,10 @@
 # MyZap — requisitos do produto
 
-Revisado em 2026-12-07. Etapa 3 homologada localmente; etapa 4 implementada,
-com lista, mensagens e áudio confirmados no iPhone e Android. Demais cenários
-da homologação física continuam pendentes.
+Revisado em 2026-12-09. Etapa 3 homologada localmente; etapa 4 implementada,
+com fotos/zoom, áudio com avanço/retrocesso, histórico, retorno do segundo plano,
+recuperação da rede e logout confirmados no iPhone e Galaxy S21. Testes físicos
+de recibos continuam pendentes, adiados pelo usuário para iniciar a etapa 5.
+Especificação em revisão: [etapa 5](ETAPA_5.md).
 Reprodução com recibo inclui leitura daquele áudio, mediante aviso aprovado.
 Detalhes: [etapa 4](ETAPA_4.md). Decisões abertas estão explícitas.
 
@@ -21,6 +23,7 @@ Não importar ou assumir o controle de sessões preexistentes como fluxo inicial
 - Criação de sessão exclusiva, vinculação por QR e alternativa por código quando suportada, estado e recuperação de vínculo expirado.
 - Listagem paginada de conversas individuais e grupos, mensagens e remetentes de grupo.
 - Recepção e envio de texto, imagens e documentos; respostas citando mensagens.
+- Iniciar conversa individual por número informado, sem importar agenda.
 - Reprodução de áudios recebidos desde a primeira versão utilizável.
 - Gravação e envio de áudio no MVP, condicionados ao teste em Android e iPhone.
 - Atualizações em tempo real e notificações com a PWA fechada.
@@ -126,7 +129,9 @@ mas recursos e disponibilidade do servidor WAHA continuam compartilhados.
 - Interface futura de administração e recuperação autônoma de acesso.
   Base inicial definida em ETAPA_1.md: convite e recuperação administrativa por CLI local.
 - Retenção de mensagens, cache de mídias e backups.
-- Exibição de conteúdo de mensagens nas notificações; proposta inicial: aviso discreto sem conteúdo.
+- Confirmado em 09/12/2026: notificações com nome e prévia da mensagem, nova
+  conversa por número e implementação de texto/respostas, anexos, voz e push nessa
+  ordem. Detalhes propostos e decisões complementares em [ETAPA_5.md](ETAPA_5.md).
 - Versões mínimas de Android/iOS e aparelhos de homologação.
 
 Alterações de escopo devem ser refletidas neste documento antes de entrar no plano.

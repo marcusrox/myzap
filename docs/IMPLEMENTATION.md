@@ -160,8 +160,16 @@ aparelhos indisponíveis nem promessa de histórico offline no celular.
 
 ## Etapa 5 — notificações e envio
 
+Especificação detalhada: [ETAPA_5.md](ETAPA_5.md). Planejamento iniciado em
+09/12/2026. Usuário autorizou avançar mantendo os testes físicos de recibos da
+etapa 4 pendentes. Não declarar a etapa anterior inteiramente homologada.
+
+Decisões confirmadas: notificações com nome e prévia; nova conversa por número;
+ordem de implementação texto/respostas → imagens/documentos → voz → Web Push.
+Limites e comportamentos complementares estão propostos para revisão na especificação.
+
 - Web Push por dispositivo, preferências e limpeza de inscrições inválidas.
-- Texto, respostas citadas, imagens/documentos e gravação de áudio.
+- Texto, respostas citadas, nova conversa por número, imagens/documentos e gravação de áudio.
 - Estados de envio, reconciliação de resultado ambíguo e prevenção de cliques duplicados.
 - Consolidar estados de envio com o fluxo de sessões e vinculação entregue nas etapas 2/3.
 

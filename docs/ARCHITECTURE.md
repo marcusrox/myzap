@@ -1,6 +1,7 @@
 # MyZap — arquitetura e decisões técnicas
 
-Revisado em 2026-12-07. Requisitos: [PRD](PRD.md). Execução: [plano](IMPLEMENTATION.md).
+Revisado em 2026-12-09. Requisitos: [PRD](PRD.md). Execução: [plano](IMPLEMENTATION.md).
+Detalhamento em revisão da próxima etapa: [envio e notificações](ETAPA_5.md).
 
 ## Decisão principal
 
@@ -246,7 +247,9 @@ automaticamente no cache offline. Limpar estado local ao sair ou trocar usuário
 Push vem de tarefa persistida após a mensagem, com chave de deduplicação por mensagem
 e inscrição. Não notificar histórico importado ou mensagens enviadas pelo próprio usuário.
 Remover inscrições inválidas e suprimir avisos obsoletos quando possível. Preferência
-inicial proposta: notificação sem corpo da mensagem. Permissões, Foco e restrições do
+aprovada em 09/12/2026: nome e prévia da mensagem. Alternativa discreta proposta.
+ETAPA_5.md propõe push com IDs opacos e obtenção autenticada da prévia pelo service
+worker, ainda sujeito a validação nos aparelhos. Permissões, Foco e restrições do
 sistema podem atrasar/suprimir entrega.
 
 Envios têm ID de comando local e estado explícito. Em timeout após possível envio,
