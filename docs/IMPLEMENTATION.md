@@ -176,6 +176,11 @@ na estação piloto nesta implementação. Anexos, gravação e push continuam p
 Evidências em 09/12/2026: lint, tipos, build, 114 testes Vitest, 12 E2E e smoke do
 JavaScript compilado aprovados. Capturas móveis inspecionadas nos dois temas e
 com viewport reduzido; validação de teclado e envio nos aparelhos reais pendente.
+Piloto habilitado posteriormente em 09/12/2026: contrato conferido na release
+2026.11.1/GOWS/CORE, backup verificado, migration 009 aplicada preservando registros
+anteriores e `WAHA_SEND_ENABLED=true` no `.env` local. API reiniciada, pronta
+localmente e aplicação pública disponível. Sessão própria WORKING; nenhum envio
+real pelo agente. [Roteiro e resultados pendentes](ETAPA_5A_HOMOLOGACAO.md).
 
 - Web Push por dispositivo, preferências e limpeza de inscrições inválidas.
 - Texto, respostas citadas, nova conversa por número, imagens/documentos e gravação de áudio.

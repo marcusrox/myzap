@@ -5,7 +5,8 @@ com fotos/zoom, áudio com avanço/retrocesso, histórico, retorno do segundo pl
 recuperação da rede e logout confirmados no iPhone e Galaxy S21. Testes físicos
 de recibos continuam pendentes, adiados pelo usuário para iniciar a etapa 5.
 Especificação aprovada: [etapa 5](ETAPA_5.md). Texto, respostas e nova conversa
-implementados e validados localmente, com habilitação/homologação real pendentes.
+implementados e validados localmente, agora habilitados no piloto; homologação de
+envios reais nos celulares pendente. [Roteiro](ETAPA_5A_HOMOLOGACAO.md).
 Reprodução com recibo inclui leitura daquele áudio, mediante aviso aprovado.
 Detalhes: [etapa 4](ETAPA_4.md). Decisões abertas estão explícitas.
 

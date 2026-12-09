@@ -2,6 +2,8 @@
 
 Revisado em 09/12/2026. Escopo aprovado: [ETAPA_5.md](ETAPA_5.md).
 Este contrato não habilita envio real nem representa homologação do provedor.
+Piloto habilitado posteriormente por solicitação explícita do usuário em 09/12/2026:
+[preparação e roteiro](ETAPA_5A_HOMOLOGACAO.md). Testes reais ainda pendentes.
 
 ## Configuração e persistência
 
@@ -110,8 +112,11 @@ contratos existentes de autenticação, isolamento, sessão, capacidade e rate l
   Rejeições HTTP explícitas são failed; timeout, 408/5xx e respostas 2xx sem ID válido
   são unknown. Após qualquer possível aceitação, nenhuma retentativa automática.
 - Consulta somente leitura ao OpenAPI da instalação em `/-json` retornou 404 em
-  09/12/2026. Contrato derivado da documentação pública; flag real permanece desligada
-  até conferência da instalação/homologação controlada. Não houve envio real nesta implementação.
+  09/12/2026. Conferência posterior: versão instalada 2026.11.1/GOWS/CORE, controladores,
+  DTOs e implementação GOWS da tag correspondente compatíveis com o adaptador.
+  Migration aplicada e flag do piloto habilitada por solicitação do usuário;
+  confirmação ponta a ponta de texto/citação/número ainda depende da homologação
+  controlada. Não houve envio real pelo agente nesta preparação.
 
 ## Interface e testes físicos restantes
 

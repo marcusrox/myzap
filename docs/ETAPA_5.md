@@ -1,8 +1,9 @@
 # Etapa 5 — envio e notificações
 
 Especificação de produto e implementação revisada em 09/12/2026.
-Estado: propostas e limites aprovados; etapa 5A implementada e validada localmente,
-com habilitação e homologação reais pendentes. Entregas 5B–5D ainda não implementadas.
+Estado: propostas e limites aprovados; etapa 5A implementada, validada localmente
+e habilitada no piloto. Homologação de envios reais nos celulares ainda pendente.
+Entregas 5B–5D ainda não implementadas.
 Contrato: [ETAPA_5A_CONTRATOS.md](ETAPA_5A_CONTRATOS.md).
 Referências: [PRD](PRD.md), [arquitetura](ARCHITECTURE.md),
 [plano](IMPLEMENTATION.md) e [etapa 4](ETAPA_4.md).
@@ -24,6 +25,12 @@ piloto. Nenhuma mensagem real enviada ou configuração do piloto alterada nesta
 implementação. OpenAPI `/-json` da instalação retornou 404; conferência efetiva do
 contrato e envio em conversa controlada permanecem pendentes antes da habilitação.
 Recibos físicos continuam adiados conforme decisão do usuário.
+
+Atualização posterior em 09/12/2026: conferido o contrato na release correspondente
+à instalação 2026.11.1/GOWS/CORE; backup verificado, migration 009 aplicada com
+preservação das tabelas anteriores e envio habilitado no `.env` do piloto.
+Aplicação reiniciada e disponível para testes do usuário, sem envio real pelo agente.
+Preparação e roteiro: [ETAPA_5A_HOMOLOGACAO.md](ETAPA_5A_HOMOLOGACAO.md).
 
 ## Decisões confirmadas pelo usuário
 
