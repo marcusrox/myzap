@@ -14,7 +14,7 @@ móvel. Notificações e envio permanecem na etapa 5.
 - Node.js 24 LTS e pnpm 11.25.0 (fixado em packageManager).
 - Windows para desenvolvimento local ou Linux para container.
 - Não é necessário configurar nem acessar o WAHA para esta etapa.
-- FFmpeg e ffprobe no PATH para os testes de áudio da etapa 2.
+- FFmpeg no PATH da API para miniaturas de imagens e conversão de áudio; ffprobe também é necessário nos testes de mídia.
 
 ```powershell
 pnpm install --frozen-lockfile
@@ -49,6 +49,36 @@ evita dois processos administrativos ou APIs alterando o banco ao mesmo tempo.
 Backup pode ser feito com a API ativa. Em encerramento normal o lock é removido.
 Após queda abrupta, confira o PID no arquivo `<banco>.lockfile` e confirme que o
 processo terminou antes de remover somente esse lock; nunca apague o banco para desbloquear.
+
+## Aparência e ajustes
+
+A interface mantém o topo e a lista de conversas compactos no celular. O botão
+**Ajustes** reúne a conexão do WhatsApp, a aparência e as instruções de instalação.
+As preferências de recibos continuam no botão **Preferências** das conversas.
+
+Os temas **Claro** e **Escuro** são salvos por usuário neste navegador. Sem escolha
+salva, a interface usa o tema do sistema ao entrar. Ao sair, volta ao tema do sistema;
+a escolha do usuário fica disponível para o próximo login.
+
+## Imagens nas conversas
+
+As imagens JPEG, PNG, WebP e GIF têm uma prévia no chat, carregada conforme entra
+na tela. O servidor gera um JPEG de até 560 px por lado, sem ampliar imagens
+pequenas, e reutiliza o cache autenticado. A prévia aparece com até 280 px de
+largura. GIFs usam o primeiro quadro na prévia.
+
+Ao tocar na prévia, o visualizador carrega o original. Use os botões de zoom
+(até 4×), toque duplo ou as teclas `+`, `-` e `0`; role para explorar a imagem
+ampliada. Feche com o botão × ou Escape para voltar à conversa. Falhas de
+carregamento permitem tentar novamente. A geração e a consulta de miniaturas
+respeitam as permissões, a revogação e os limites do cache de mídia existente.
+
+Citações de fotos exibem uma miniatura que também abre o visualizador, mesmo
+quando o original está fora da página de mensagens carregada. Originais apagados
+não expõem legenda nem mídia na citação. Cabeçalhos de álbuns são identificados
+com sua contagem de fotos e vídeos; os anexos continuam em suas próprias mensagens.
+O comando `repair-message-kinds` também reclassifica cabeçalhos de álbuns antigos
+a partir dos eventos locais, sem recriar mensagens.
 
 ## Configuração
 

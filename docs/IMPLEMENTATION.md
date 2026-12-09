@@ -135,6 +135,13 @@ serão testados pelo usuário depois.
 SSE, histórico paginado, leitura local, áudio/MP3 privado e cache público da PWA
 implementados. Detalhes e limites estão em ETAPA_4.md.
 
+Consolidação local em 09/12/2026: interface compacta, ajustes com temas por usuário,
+prévias/visualizador de imagens, fotos citadas fora da página e identificação de
+álbuns revisados. Lint, tipos, build, 102 testes Vitest e nove E2E aprovados no
+Windows; capturas móveis inspecionadas. Sem nova migration nem implantação.
+Os cenários físicos pendentes acima continuam necessários para concluir a
+homologação; evidências detalhadas em ETAPA_4.md.
+
 - Login, conversas, grupos, histórico paginado, estados de conexão e SSE.
 - Estado local de leitura separado de recibos; revalidação após reconexão.
 - Reprodução de áudio, seek, tratamento de erro e fallback de formato.

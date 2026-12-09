@@ -4,6 +4,31 @@ import {readFile} from 'node:fs/promises';
 import {integrationFixture,remoteMessage} from './integration-fixture.js';
 import {MediaService} from '../src/integration/media.js';
 describe('private media cache and audio',()=>{
+  it('creates a bounded JPEG thumbnail, reuses it and rejects unauthorized or revoked access',async()=>{
+    const encoded=spawnSync('ffmpeg',['-v','error','-f','lavfi','-i','testsrc=size=1600x1000','-frames:v','1','-f','image2pipe','-vcodec','png','pipe:1']);
+    expect(encoded.status).toBe(0);
+    const f=await integrationFixture();try{
+      const a=await f.connect();f.gateway.bytes=encoded.stdout;f.gateway.mimeType='image/png';
+      const media=new MediaService(f.integrationStore,f.gateway,f.config.integration,f.clock);
+      const m=await f.integrationStore.run(tx=>f.service.projection.apply(tx,a.id,remoteMessage({type:'image',mimeType:'image/png'}),f.clock().toISOString()));
+      const asset=(await f.integrationStore.messageMedia(a.id,m.id))!;
+      await expect(media.getFormat('other',a.id,asset.id,false,'thumbnail')).rejects.toMatchObject({code:'RESOURCE_NOT_FOUND'});
+      await expect(media.getFormat(f.owner,a.id,asset.id,true,'thumbnail')).rejects.toMatchObject({code:'MEDIA_NOT_READY'});
+      const [file,duplicate]=await Promise.all([media.getFormat(f.owner,a.id,asset.id,false,'thumbnail'),media.getFormat(f.owner,a.id,asset.id,false,'thumbnail')]);
+      expect(duplicate).toEqual(file);expect(file.mimeType).toBe('image/jpeg');
+      const probe=spawnSync('ffprobe',['-v','error','-show_entries','stream=codec_name,width,height','-of','json',file.path]);
+      const stream=JSON.parse(probe.stdout.toString()).streams[0];
+      expect(stream.codec_name).toBe('mjpeg');expect(stream.width).toBe(560);expect(stream.height).toBeLessThanOrEqual(560);
+      expect(Math.abs(stream.width/stream.height-1.6)).toBeLessThan(.01);
+      expect(file.size).toBeLessThan(512*1024);
+      expect(await media.getFormat(f.owner,a.id,asset.id,true,'thumbnail')).toEqual(file);
+      expect(f.gateway.calls.filter(c=>c.action==='download')).toHaveLength(1);
+      expect((await media.get(f.owner,a.id,asset.id)).mimeType).toBe('image/png');
+      await expect(media.getFormat(f.owner,a.id,asset.id,false,'mp3')).rejects.toMatchObject({code:'MEDIA_UNSUPPORTED'});
+      await f.integrationStore.run(tx=>f.service.projection.apply(tx,a.id,remoteMessage(),f.clock().toISOString(),'message.revoked'));
+      await expect(media.getFormat(f.owner,a.id,asset.id,false,'thumbnail')).rejects.toMatchObject({code:'MEDIA_REVOKED'});
+    }finally{await f.close();}
+  });
   it('serves decodable synthetic OGG/Opus without sending read/played receipts',async()=>{
     const encoded=spawnSync('ffmpeg',['-v','error','-f','lavfi','-i','sine=frequency=1000:duration=0.1','-c:a','libopus','-f','ogg','pipe:1']);
     expect(encoded.error,'FFmpeg e ffprobe são pré-requisitos obrigatórios').toBeUndefined();expect(encoded.status).toBe(0);

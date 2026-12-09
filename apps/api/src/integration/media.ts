@@ -64,21 +64,22 @@ export class MediaService {
   }
   async getFormat(owner:string,accountId:string,id:string,head=false,format='original'){
     if(format==='original')return this.get(owner,accountId,id,head);
-    if(format!=='mp3')throw new IntegrationError('INVALID_REQUEST');
+    if(format!=='mp3'&&format!=='thumbnail')throw new IntegrationError('INVALID_REQUEST');
     const {asset,message}=await this.authorized(owner,accountId,id);
-    if(!asset.mimeType.startsWith('audio/'))throw new IntegrationError('MEDIA_UNSUPPORTED');
+    if(format==='mp3'?!asset.mimeType.startsWith('audio/'):!/^image\/(jpeg|png|webp|gif)(?:;|$)/.test(asset.mimeType))throw new IntegrationError('MEDIA_UNSUPPORTED');
+    const mimeType=format==='thumbnail'?'image/jpeg':'audio/mpeg';
     let variant=await this.store.mediaVariant(accountId,id);
     if(variant?.status==='cached'&&variant.cacheKey&&variant.expiresAt!>this.clock().toISOString()){
-      try{const info=await stat(this.path(variant.cacheKey));if(info.size===variant.size)return {path:this.path(variant.cacheKey),size:info.size,mimeType:'audio/mpeg',messageId:message.id};}catch{/* rebuild missing variant */}
+      try{const info=await stat(this.path(variant.cacheKey));if(info.size===variant.size)return {path:this.path(variant.cacheKey),size:info.size,mimeType,messageId:message.id};}catch{/* rebuild missing variant */}
     }
     if(head)throw new IntegrationError('MEDIA_NOT_READY');
     let promise=this.conversions.get(id);
-    if(!promise){promise=this.convert(owner,accountId,id).finally(()=>this.conversions.delete(id));this.conversions.set(id,promise);}
+    if(!promise){promise=this.convert(owner,accountId,id,format).finally(()=>this.conversions.delete(id));this.conversions.set(id,promise);}
     variant=await promise;await this.authorized(owner,accountId,id);
-    return {path:this.path(variant.cacheKey!),size:variant.size!,mimeType:'audio/mpeg',messageId:message.id};
+    return {path:this.path(variant.cacheKey!),size:variant.size!,mimeType,messageId:message.id};
   }
-  private async convert(owner:string,accountId:string,id:string):Promise<MediaAsset>{
-    // One conversion at a time, sharing the cache quota with originals.
+  private async convert(owner:string,accountId:string,id:string,format:'mp3'|'thumbnail'):Promise<MediaAsset>{
+    // Audio and image derivatives share the cache quota and serialize conversion.
     const original=await this.get(owner,accountId,id);
     return this.locked(async()=>{
       if(this.stopped)throw new IntegrationError('MEDIA_UNAVAILABLE');
@@ -93,17 +94,18 @@ export class MediaService {
       let bytes:Buffer;
       try {
         bytes=await new Promise<Buffer>((accept,reject)=>{
-          const child=spawn('ffmpeg',['-nostdin','-v','error','-i',original.path,'-vn','-codec:a','libmp3lame','-b:a','64k','-f','mp3','pipe:1'],{windowsHide:true,stdio:['ignore','pipe','ignore']});
+          const output=format==='thumbnail'?['-frames:v','1','-vf',"scale=w='min(560,iw)':h='min(560,ih)':force_original_aspect_ratio=decrease",'-q:v','5','-f','image2pipe','-vcodec','mjpeg']:['-vn','-codec:a','libmp3lame','-b:a','64k','-f','mp3'];
+          const child=spawn('ffmpeg',['-nostdin','-v','error','-i',original.path,...output,'pipe:1'],{windowsHide:true,stdio:['ignore','pipe','ignore']});
           const chunks:Buffer[]=[];let total=0,failed=false;
           const fail=()=>{failed=true;child.kill();};
           const timeout=setTimeout(fail,30000);controller.signal.addEventListener('abort',fail,{once:true});
-          child.stdout.on('data',(chunk:Buffer)=>{total+=chunk.length;if(total>this.config.mediaMaxBytes)fail();else chunks.push(chunk);});
+          child.stdout.on('data',(chunk:Buffer)=>{total+=chunk.length;if(total>Math.min(this.config.mediaMaxBytes,format==='thumbnail'?512*1024:Infinity))fail();else chunks.push(chunk);});
           child.on('error',()=>{clearTimeout(timeout);controller.signal.removeEventListener('abort',fail);reject(new IntegrationError('MEDIA_UNSUPPORTED'));});
           child.on('close',code=>{clearTimeout(timeout);controller.signal.removeEventListener('abort',fail);if(code!==0||failed||!total)reject(new IntegrationError('MEDIA_UNSUPPORTED'));else accept(Buffer.concat(chunks));});
         });
       }finally{this.controllers.delete(message.id);}
       const now=this.clock().toISOString(),prior=await this.store.mediaVariant(accountId,id);
-      const variant:MediaAsset={id:prior?.id??randomUUID(),accountId,messageId:message.id,mimeType:'audio/mpeg',variantOf:id,size:bytes.length,cacheKey:randomUUID(),cachedAt:now,expiresAt:new Date(this.clock().getTime()+this.config.cacheTtlHours*3600000).toISOString(),status:'cached'};
+      const variant:MediaAsset={id:prior?.id??randomUUID(),accountId,messageId:message.id,mimeType:format==='thumbnail'?'image/jpeg':'audio/mpeg',variantOf:id,size:bytes.length,cacheKey:randomUUID(),cachedAt:now,expiresAt:new Date(this.clock().getTime()+this.config.cacheTtlHours*3600000).toISOString(),status:'cached'};
       this.activeKeys.add(variant.cacheKey!);
       try {
         await writeFile(this.path(variant.cacheKey!),bytes,{flag:'wx'});

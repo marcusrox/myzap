@@ -1,10 +1,39 @@
 # Etapa 4 — PWA utilizável
 
-Data da revisão: 07/12/2026. Estado: implementação local entregue para homologação
+Data da revisão: 09/12/2026. Estado: implementação local entregue para homologação
 em aparelhos reais. Lista, mensagens e áudio confirmados pelo usuário nos dois
 aparelhos; os demais cenários físicos continuam pendentes.
 Referências: [PRD](PRD.md), [arquitetura](ARCHITECTURE.md),
 [plano](IMPLEMENTATION.md) e [homologação anterior](ETAPA_3.md).
+
+## Consolidação das melhorias em 09/12/2026
+
+- Interface compacta no celular, ícones compartilhados e barra única para paginação
+  de conversas e atualização do histórico. Efeitos de hover das conversas restritos
+  a dispositivos com mouse, evitando seleção visual presa após toque.
+- Ajustes em dialog com conexão do WhatsApp e temas claro/escuro salvos por usuário
+  no navegador. Fechar por Escape devolve o foco ao botão de abertura.
+- Prévias autenticadas de imagens em JPEG de até 560 px, com carregamento sob demanda,
+  cache, limites de tamanho e proteção de acesso/revogação. O original só é solicitado
+  ao abrir o visualizador, que oferece zoom até 4× e tentativa após erro.
+- Fotos citadas acessíveis mesmo fora da página carregada; citações de originais
+  revogados não expõem corpo nem mídia. Cabeçalhos de álbuns mostram contagens;
+  o reparo de tipos reconhece álbuns antigos preservando identidade e datas.
+- Ícones da PWA atualizados e rotina de geração preservada em
+  `scripts/generate-icons.mjs`.
+
+Revisão local: lint, typecheck, build, 102 testes Vitest e nove testes Playwright
+aprovados no Windows com FFmpeg/ffprobe. Playwright usa banco temporário e provedor
+simulado; cobre aparência/persistência do tema, larguras de 320 a 1280 px, vínculo,
+imagens e citações, zoom, recuperação de falhas, foco, histórico, áudio, recibos,
+logout, atualização de conversas e cache público da PWA. Capturas da interface
+clara, ajustes escuros e visualizador móvel inspecionadas.
+
+Esta revisão não substitui a homologação física: continuam pendentes seek e
+alternativa de áudio, retorno do segundo plano, rede/logout e recibos controlados
+no iPhone e Android, com identificação dos aparelhos e confirmação do remetente.
+Sem nova migration, alteração de dados do piloto ou implantação nesta revisão.
+Notificações e envio continuam na etapa 5.
 
 ## Decisões confirmadas e detalhes pendentes
 

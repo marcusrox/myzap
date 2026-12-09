@@ -6,6 +6,8 @@ import { api } from './api.js';
 import { ConnectionPanel } from './ConnectionPanel.js';
 import { Inbox } from './Inbox.js';
 import { PwaControls } from './PwaControls.js';
+import { Icon } from './Icon.js';
+import { Settings, readTheme, type Theme } from './Settings.js';
 
 const fragment = new URLSearchParams(location.hash.slice(1));
 const initialInvite = fragment.get('invite');
@@ -15,6 +17,17 @@ function App() {
   const [invite, setInvite] = useState(initialInvite);
   const [user, setUser] = useState<PublicUser | null>(null);
   const [accounts, setAccounts] = useState<PublicAccount[]>([]);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [theme, setTheme] = useState<Theme>(() => readTheme());
+  useEffect(() => { setTheme(readTheme(user?.id)); setSettingsOpen(false); }, [user?.id]);
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#1c1c1e' : '#ffffff');
+  }, [theme]);
+  function changeTheme(next: Theme) {
+    setTheme(next);
+    try { if (user) localStorage.setItem(`myzap-theme:${user.id}`, next); } catch { /* Keep the selected theme for this session. */ }
+  }
   const [email, setEmail] = useState(''); const [password, setPassword] = useState('');
   const [error, setError] = useState(''); const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(true); const [busy, setBusy] = useState(false);
@@ -64,9 +77,9 @@ function App() {
   return <main className={`shell ${user?'workspace':''}`}><header><div className="brand">m<span>z</span></div><p className="eyebrow">MYZAP</p><h1>Sua outra conta.<br/><span>Seu jeito de conversar.</span></h1><p className="intro">Um espaço para acompanhar suas conversas no celular.</p></header>
     <section className="card" aria-busy={loading || busy}>
       {loading ? <p role="status">Carregando…</p> : user ? <>
-        <div className="section-heading"><div><p className="eyebrow">SEU ESPAÇO</p><h2>Minhas contas</h2></div><button className="secondary" onClick={logout} disabled={busy}>Sair</button></div>
-        <p className="identity">{user.email}</p>
-        <details className="account-connection" open><summary>Conexão do WhatsApp</summary><ConnectionPanel accounts={accounts} onAccountChange={()=>{const owner=user.id;void api<{accounts:PublicAccount[]}>('/accounts').then(data=>{if(currentUser.current?.id===owner)setAccounts(data.accounts);}).catch(()=>{});}}/></details>
+        <div className="workspace-toolbar"><a className="workspace-brand" href="/" aria-label="MyZap, início"><span className="brand-mark"><Icon name="chat"/></span>myzap<span aria-hidden="true">.</span></a><div className="toolbar-actions"><button className="secondary" onClick={()=>setSettingsOpen(true)}><Icon name="settings"/>Ajustes</button><button className="secondary" onClick={logout} disabled={busy}><Icon name="logout"/>Sair</button></div></div>
+        {settingsOpen&&<Settings email={user.email} theme={theme} onTheme={changeTheme} onClose={()=>setSettingsOpen(false)}><div className="account-connection"><h3>Conexão do WhatsApp</h3><ConnectionPanel accounts={accounts} onAccountChange={()=>{const owner=user.id;void api<{accounts:PublicAccount[]}>('/accounts').then(data=>{if(currentUser.current?.id===owner)setAccounts(data.accounts);}).catch(()=>{});}}/></div></Settings>}
+        {!accounts.length&&<div className="connect-prompt"><h2>Suas conversas começam aqui</h2><p className="hint">Vincule seu WhatsApp para consultar o histórico.</p><button onClick={()=>setSettingsOpen(true)}>Conectar WhatsApp</button></div>}
         {accounts[0]&&<Inbox key={user.id+accounts[0].id} account={accounts[0].id}/>}
       </> : <>
         <p className="eyebrow">{invite ? 'VOCÊ RECEBEU UM CONVITE' : 'BEM-VINDO DE VOLTA'}</p><h2>{invite ? 'Crie sua senha' : 'Entre no MyZap'}</h2>

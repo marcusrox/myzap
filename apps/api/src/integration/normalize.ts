@@ -50,6 +50,10 @@ export function normalizeMessage(value:unknown,target?:string):RemoteMessage {
   const mime=typeof media.mimetype==='string'?media.mimetype:typeof record(message[mediaKind??'']).mimetype==='string'?record(message[mediaKind??'']).mimetype as string:null;
   const text=typeof p.body==='string'?p.body:typeof message.conversation==='string'?message.conversation:typeof record(message.extendedTextMessage).text==='string'?record(message.extendedTextMessage).text as string:null;
   const hasReaction=!!(message.reactionMessage||message.encReactionMessage),hasComment=!!(message.commentMessage||message.encCommentMessage);
+  const album=record(message.albumMessage),hasAlbum=Object.keys(album).length>0;
+  const count=(value:unknown)=>typeof value==='number'&&Number.isSafeInteger(value)&&value>0&&value<=1024?value:0;
+  const images=count(album.expectedImageCount),videos=count(album.expectedVideoCount);
+  const albumBody='Álbum'+(images||videos?' · '+[images?`${images} ${images===1?'foto':'fotos'}`:'',videos?`${videos} ${videos===1?'vídeo':'vídeos'}`:''].filter(Boolean).join(' e '):' de mídia');
   const addon=record(message.reactionMessage??message.encReactionMessage??message.commentMessage??message.encCommentMessage);
   const targetKey=record(addon.targetMessageKey??addon.key),targetId=targetKey.ID??targetKey.id;
   const targetChat=targetKey.remoteJID??targetKey.remoteJid;
@@ -70,9 +74,9 @@ export function normalizeMessage(value:unknown,target?:string):RemoteMessage {
   const participantName=chatId.endsWith('@g.us')&&fromMe===false&&participant&&typeof info.Sender==='string'&&canonicalChatId(info.Sender)===participant&&typeof info.PushName==='string'&&info.PushName.trim()?info.PushName.trim():null;
   return {externalId:id,aliases,chatId,chatAliases:[...new Set(chatAliases)],chatName:fromMe===false&&chatKind(chatId)==='direct'&&typeof info.PushName==='string'&&info.PushName.trim()?info.PushName.trim():null,conversationKind:p.isGroupStatus===true?'unsupported':chatKind(chatId),direction:fromMe===null?null:fromMe?'outgoing':'incoming',
     participant,participantName,participantAliases,
-    type:isViewOnce?'unsupported':hasReaction?'reaction':hasComment?'comment':mime?.startsWith('audio/')?'audio':mime?.startsWith('image/')?'image':mime?'document':text!==null?'text':'unsupported',
-    body:isViewOnce?null:hasReaction||hasComment?addonBody:text,sentAt:messageTime(p,info),replyTo:isViewOnce?null:hasReaction||hasComment?addonTarget:typeof record(p.replyTo).id==='string'?canonicalId(record(p.replyTo).id as string):null,
-    mimeType:isViewOnce?null:mime,ack:typeof p.ack==='number'?p.ack:null,unsupported:isViewOnce||(!hasReaction&&!hasComment&&!mime&&text===null),contentUnavailable:!isViewOnce&&(hasReaction||hasComment)&&addonBody===null,
+    type:isViewOnce?'unsupported':hasReaction?'reaction':hasComment?'comment':hasAlbum?'album':mime?.startsWith('audio/')?'audio':mime?.startsWith('image/')?'image':mime?'document':text!==null?'text':'unsupported',
+    body:isViewOnce?null:hasReaction||hasComment?addonBody:hasAlbum?albumBody:text,sentAt:messageTime(p,info),replyTo:isViewOnce?null:hasReaction||hasComment?addonTarget:typeof record(p.replyTo).id==='string'?canonicalId(record(p.replyTo).id as string):null,
+    mimeType:isViewOnce||hasAlbum?null:mime,ack:typeof p.ack==='number'?p.ack:null,unsupported:isViewOnce||(!hasReaction&&!hasComment&&!hasAlbum&&!mime&&text===null),contentUnavailable:!isViewOnce&&(hasReaction||hasComment)&&addonBody===null,
     encryptedAddon:!isViewOnce&&addonTarget&&(message.encReactionMessage||message.encCommentMessage)?encryptedAddon(addon,info):undefined};
 }
 // Preserve projection inputs, never persist transient pairing challenges or credentials.

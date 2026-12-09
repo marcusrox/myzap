@@ -7,6 +7,7 @@ test('creates an exclusive session, presents QR, resumes expired link and connec
   await expect(page.getByRole('heading',{name:'Entre no MyZap'})).toBeVisible();
   await page.getByLabel('Email',{exact:true}).fill('connection@example.test');await page.getByLabel('Senha',{exact:true}).fill('browser connection password');await page.getByRole('button',{name:'Entrar',exact:true}).click();
   await page.getByRole('button',{name:'Conectar WhatsApp'}).click();
+  await page.getByRole('dialog',{name:'Ajustes',exact:true}).getByRole('button',{name:'Conectar WhatsApp',exact:true}).click();
   await expect(page.getByAltText('QR de vinculação')).toBeVisible();
   await expect(page.getByRole('heading',{name:'Conecte novamente'})).toBeVisible({timeout:10000});
   await page.getByRole('button',{name:'Retomar conexão'}).click();await expect(page.getByAltText('QR de vinculação')).toBeVisible({timeout:10000});
@@ -15,5 +16,6 @@ test('creates an exclusive session, presents QR, resumes expired link and connec
   await expect(page.getByRole('heading',{name:'WhatsApp conectado'})).toBeVisible({timeout:10000});await expect(page.getByAltText('QR de vinculação')).toHaveCount(0);await expect(page.getByText('TEST-CODE',{exact:true})).toHaveCount(0);
   expect(await page.evaluate(()=>[localStorage.length,sessionStorage.length])).toEqual([0,0]);
   await page.screenshot({path:'test-results/stage2-connected-mobile.png',fullPage:true});
+  await page.getByRole('button',{name:'Fechar ajustes'}).click();
   await page.getByRole('button',{name:'Sair',exact:true}).click();await expect(page.getByRole('heading',{name:'Entre no MyZap'})).toBeVisible();
 });

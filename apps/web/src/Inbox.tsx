@@ -1,10 +1,21 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ConversationItem, ConversationPage, MessageItem, MessagePage, ReceiptCommand, ReceiptRequest, UserPreferences } from '@myzap/contracts';
 import { api } from './api.js';
+import { Icon, avatarStyle } from './Icon.js';
+import { ImageMessage } from './ImageMessage.js';
 
 const time=(value:string|null)=>value?new Intl.DateTimeFormat('pt-BR',{hour:'2-digit',minute:'2-digit'}).format(new Date(value)):'';
 const title=(c:ConversationItem)=>c.name||c.displayName||(c.kind==='group'?'Grupo sem nome':'Conversa sem nome');
 const commandLabels:Record<string,string>={pending:'Confirmação pendente…',done:'Confirmação enviada.',failed:'Não foi possível enviar a confirmação.',cancelled:'Confirmação cancelada pela preferência atual.',unknown:'Resultado da confirmação desconhecido. Não reenviamos automaticamente.'};
+
+function MessageQuote({message,messages,account}:{message:MessageItem;messages:MessageItem[];account:string}){
+  const quoted=message.quotedMessage??messages.find(item=>item.id===message.replyTo);
+  const labels:Record<string,string>={image:'Foto',audio:'Áudio',document:'Arquivo',album:'Álbum de mídia',unsupported:'Conteúdo não suportado'};
+  return <blockquote className="message-quote">{!quoted?'Mensagem citada não disponível no histórico local.':quoted.contentState==='revoked'?'Mensagem apagada':<>
+    {quoted.type==='image'&&quoted.mediaId&&<ImageMessage account={account} mediaId={quoted.mediaId} compact/>}
+    <div className="quote-copy">{quoted.type!=='text'&&<strong>{labels[quoted.type]??'Mensagem citada'}</strong>}{quoted.body&&<p>{quoted.body}</p>}{quoted.type==='text'&&!quoted.body&&'Texto indisponível.'}</div>
+  </>}</blockquote>;
+}
 
 function Publication({message,loaded,onOpen}:{message:MessageItem;loaded:boolean;onOpen:()=>void}){
   const original=message.publication;
@@ -155,8 +166,8 @@ export function Inbox({account}:{account:string}){
     catch{setError('Não foi possível salvar a preferência.');}finally{setBusy(false);}
   }
   return <section className={`inbox ${selected?'has-selection':''}`} aria-label="Conversas">
-    <aside className="conversation-list"><div className="inbox-heading"><h2>Conversas</h2><button className="secondary" onClick={()=>setSettings(!settings)}>Preferências</button></div>
-      <p className="connection-state" role="status">{!online?'Sem conexão com a rede':connectionStatus==='connected'?stream:connectionStatus==='unavailable'?'WhatsApp indisponível · histórico local':'Verifique o vínculo do WhatsApp'} · Histórico parcial{syncStatus==='failed'?' · Falha na sincronização':''}</p>
+    <aside className="conversation-list"><div className="inbox-heading"><h2><Icon name="chat"/>Conversas</h2><button className="secondary" aria-expanded={settings} onClick={()=>setSettings(!settings)}><Icon name="sliders"/>Preferências</button></div>
+      <p className={`connection-state ${online&&connectionStatus==='connected'?'is-online':'needs-attention'}`} role="status"><span className="status-dot" aria-hidden="true"/>{!online?'Sem conexão com a rede':connectionStatus==='connected'?stream:connectionStatus==='unavailable'?'WhatsApp indisponível · histórico local':'Verifique o vínculo do WhatsApp'} · Histórico parcial{syncStatus==='failed'?' · Falha na sincronização':''}</p>
       {settings&&<div className="preferences"><h3>Confirmações no WhatsApp</h3><p>Abrir conversas e ouvir áudios não envia confirmações por padrão.</p>
         <label><input type="checkbox" checked={preferences?.sendReadReceipts??false} disabled={!preferences?.receiptsAvailable||busy} onChange={()=>void togglePreference('sendReadReceipts')}/>Confirmar novas visualizações</label>
         <label><input type="checkbox" checked={preferences?.sendPlayedReceipts??false} disabled={!preferences?.receiptsAvailable||busy} onChange={()=>void togglePreference('sendPlayedReceipts')}/>Confirmar reprodução e leitura daquele áudio</label>
@@ -165,29 +176,32 @@ export function Inbox({account}:{account:string}){
       {loading&&<p role="status">Carregando conversas…</p>}
       {!loading&&!conversations.length&&<p className="inbox-empty">Nenhuma conversa no histórico local.</p>}
       <nav aria-label="Lista de conversas">{conversations.map(c=><button ref={selected?.id===c.id?conversationButton:undefined} key={c.id} className={`conversation ${selected?.id===c.id?'active':''}`} onClick={()=>setSelected(c)} aria-current={selected?.id===c.id?'page':undefined}>
-        <span className="avatar" aria-hidden="true">{c.kind==='group'?'G':title(c).slice(0,1)}</span><span className="conversation-copy"><strong>{title(c)}</strong><small>{c.kind==='group'?'Grupo · ':''}{c.preview??'Sem mensagens'}</small></span><span className="conversation-meta"><time>{time(c.activityAt)}</time>{c.unreadCount>0&&<b aria-label={`${c.unreadCount} não lidas`}>{c.unreadCount}</b>}</span>
+        <span className="avatar" style={avatarStyle(c.id)} aria-hidden="true">{c.kind==='group'?<Icon name="group"/>:title(c).slice(0,1)}</span><span className="conversation-copy"><strong>{title(c)}</strong><small>{c.kind==='group'?'Grupo · ':''}{c.preview??'Sem mensagens'}</small></span><span className="conversation-meta"><time>{time(c.activityAt)}</time>{c.unreadCount>0&&<b aria-label={`${c.unreadCount} não lidas`}>{c.unreadCount}</b>}</span>
       </button>)}</nav>
-      {conversationCursor&&<button className="secondary load-more" disabled={busy} onClick={()=>void moreConversations()}>Mais conversas</button>}
-      <button className="secondary load-more" disabled={busy||!online} onClick={async()=>{setBusy(true);try{await request(`/accounts/${account}/sync`,{});setNotice('Sincronização solicitada.');void refresh();}catch{setError('Não foi possível sincronizar.');}finally{setBusy(false);}}}>Atualizar histórico{syncStatus==='pending'?' · sincronizando':''}</button>
+      <div className="inbox-actions" role="group" aria-label="Ações do histórico">
+        {conversationCursor?<button className="more-conversations" disabled={busy} onClick={()=>void moreConversations()}><Icon name="more"/>Mais conversas</button>:<span className="history-caption"><Icon name="clock"/>Histórico local</span>}
+        <button className="sync-history" aria-label={syncStatus==='pending'?'Atualizar histórico · sincronizando':'Atualizar histórico'} disabled={busy||!online||syncStatus==='pending'} onClick={async()=>{setBusy(true);try{await request(`/accounts/${account}/sync`,{});setNotice('Sincronização solicitada.');void refresh();}catch{setError('Não foi possível sincronizar.');}finally{setBusy(false);}}}><Icon name="refresh" className={syncStatus==='pending'?'is-spinning':''}/><span>{syncStatus==='pending'?'Sincronizando':'Atualizar'}</span></button>
+      </div>
     </aside>
     <section className="conversation-view" aria-label={selected?title(selected):'Selecione uma conversa'}>{selected?<>
-      <div className="chat-heading"><button className="secondary back" onClick={()=>{setSelected(null);conversationButton.current?.focus();}}>Voltar</button><h3>{title(selected)}</h3>
-        <button className="secondary mark-read" disabled={!preferences?.receiptsAvailable} onClick={()=>{const ids=messages.filter(m=>visible.current.has(m.id)&&m.direction==='incoming'&&m.contentState==='available').map(m=>m.id).slice(0,100);if(ids.length&&window.confirm('Enviar confirmação de leitura das mensagens exibidas ao WhatsApp?'))void receipt(ids,'read','explicit');}}>Marcar exibidas como lidas</button></div>
+      <div className="chat-heading"><button className="chat-icon-button back" aria-label="Voltar" title="Voltar às conversas" onClick={()=>{setSelected(null);conversationButton.current?.focus();}}><Icon name="back"/></button><h3>{title(selected)}</h3>
+        <button className="chat-icon-button mark-read" aria-label="Marcar exibidas como lidas" title="Marcar mensagens exibidas como lidas" disabled={!preferences?.receiptsAvailable} onClick={()=>{const ids=messages.filter(m=>visible.current.has(m.id)&&m.direction==='incoming'&&m.contentState==='available').map(m=>m.id).slice(0,100);if(ids.length&&window.confirm('Enviar confirmação de leitura das mensagens exibidas ao WhatsApp?'))void receipt(ids,'read','explicit');}}><Icon name="checks"/></button></div>
       <div ref={pane} className="messages" onScroll={()=>{const e=pane.current!;nearBottom.current=e.scrollHeight-e.scrollTop-e.clientHeight<80;if(nearBottom.current)setNewMessages(false);}}>
         {messageCursor&&<button className="secondary load-more" disabled={busy} onClick={()=>void older()}>Mensagens anteriores</button>}
         {!messages.length&&<p className="inbox-empty">Nenhuma mensagem disponível nesta conversa.</p>}
         {messages.map(m=><article key={m.id} tabIndex={-1} data-message-id={m.id} className={`message ${m.direction==='outgoing'?'outgoing':'incoming'}`}>
           {selected.kind==='group'&&m.participant&&<p className="participant">{m.participantName??m.participant}</p>}
-          {m.replyTo&&!['reaction','comment'].includes(m.type)&&<blockquote>{messages.find(quoted=>quoted.id===m.replyTo)?.body??'Mensagem citada não disponível nesta página'}</blockquote>}
+          {m.replyTo&&!['reaction','comment'].includes(m.type)&&<MessageQuote message={m} messages={messages} account={account}/>}
           {m.contentState==='revoked'?<p className="muted">Mensagem apagada</p>:['reaction','comment'].includes(m.type)?<>
             <p>{m.type==='reaction'?(m.body===null?'Reação a uma publicação':m.body===''?'Reação removida':`Reação ${m.body}`):'Comentário em uma publicação'}</p>
             {m.type==='comment'&&m.body!==null&&<p className="message-body">{m.body}</p>}
             {m.body===null&&<p className="muted">{m.type==='reaction'?'Emoji indisponível.':'Texto do comentário indisponível.'}</p>}
             <Publication message={m} loaded={messages.some(original=>original.id===m.publication?.id)} onOpen={()=>{const target=Array.from(pane.current?.querySelectorAll<HTMLElement>('[data-message-id]')??[]).find(el=>el.dataset.messageId===m.publication?.id);target?.scrollIntoView({behavior:'smooth',block:'center'});target?.focus({preventScroll:true});}}/>
           </>:m.type==='unsupported'?<p>Mensagem não suportada</p>:<>
-            {m.body&&<p className="message-body">{m.body}</p>}
+            {m.body&&<p className={`message-body ${m.type==='album'?'album-summary':''}`}>{m.type==='album'&&<Icon name="images"/>}{m.body}</p>}
             {m.type==='audio'&&m.mediaId&&<AudioMessage key={m.mediaId} message={m} account={account} playbackConsent={()=>prefs.current?.sendPlayedReceipts?prefs.current.revision:null} onPlayed={(id,revision)=>{const p=prefs.current;if(m.direction==='incoming'&&p?.sendPlayedReceipts&&p.revision===revision&&!played.current.has(id+':'+p.revision)){played.current.add(id+':'+p.revision);void receipt([id],'played','playback');}}}/>}
-            {m.mediaId&&m.type!=='audio'&&<a href={`/api/accounts/${account}/media/${m.mediaId}`} target="_blank" rel="noopener noreferrer">{m.type==='image'?'Abrir imagem':'Baixar arquivo'}</a>}
+            {m.mediaId&&m.type==='image'&&<ImageMessage key={m.mediaId} account={account} mediaId={m.mediaId}/>}
+            {m.mediaId&&!['audio','image'].includes(m.type)&&<a href={`/api/accounts/${account}/media/${m.mediaId}`} target="_blank" rel="noopener noreferrer">Baixar arquivo</a>}
           </>}
           <div className="message-meta"><time>{time(m.sentAt)}</time>{m.editedAt&&<span>editada</span>}{m.direction==='outgoing'&&<span>{m.ackError?'erro':(m.ack??0)>=3?'lida':(m.ack??0)>=2?'entregue':'enviada'}</span>}</div>
           <div className="message-addons">{!!m.reactions?.length&&<button className="reaction-summary" aria-label={`Ver ${m.reactions.length} ${m.reactions.length===1?'reação':'reações'}`} onClick={()=>setReactionMessage(m.id)}><span aria-hidden="true">{[...new Set(m.reactions.map(r=>r.emoji??'?'))].slice(0,3).join(' ')}</span><span className="reaction-total">{m.reactions.length}</span></button>}
