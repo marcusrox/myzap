@@ -17,7 +17,7 @@ test('sends multiline text and a group reply once, preserving drafts and the com
   await expect(page.locator('article .message-body').filter({hasText:'Envio sintético 5A'})).toHaveCount(1);await expect(field).toHaveValue('');
   const rows=await sends(page,text);expect(rows).toHaveLength(1);expect(rows[0].replyTo).toContain('GROUP-NAME');expect(receipts).toEqual([]);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await page.screenshot({path:'test-results/stage5a-text-and-quote-mobile.png'});
-  await page.getByRole('button',{name:'Ajustes',exact:true}).click();await page.getByRole('radio',{name:'Escuro',exact:true}).check();await page.getByRole('button',{name:'Fechar ajustes'}).click();await page.screenshot({path:'test-results/stage5a-text-dark.png'});
+  await page.getByRole('button',{name:'Opções da conversa',exact:true}).click();await page.getByRole('button',{name:'Ajustes',exact:true}).click();await page.getByRole('radio',{name:'Escuro',exact:true}).check();await page.getByRole('button',{name:'Fechar ajustes'}).click();await page.screenshot({path:'test-results/stage5a-text-dark.png'});
 });
 
 test('opens a conversation by number without sending and reuses it after reload',async({page})=>{

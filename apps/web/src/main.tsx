@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { PublicAccount, PublicUser } from '@myzap/contracts';
 import './style.css';
+import './conversation.css';
 import { api } from './api.js';
 import { ConnectionPanel } from './ConnectionPanel.js';
 import { Inbox } from './Inbox.js';
@@ -19,6 +20,7 @@ function App() {
   const [user, setUser] = useState<PublicUser | null>(null);
   const [accounts, setAccounts] = useState<PublicAccount[]>([]);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [conversationOpen,setConversationOpen]=useState(false);
   const [theme, setTheme] = useState<Theme>(() => readTheme());
   useEffect(()=>{
     if(!user)return;const viewport=window.visualViewport;
@@ -26,7 +28,7 @@ function App() {
     resize();viewport?.addEventListener('resize',resize);window.addEventListener('resize',resize);
     return()=>{viewport?.removeEventListener('resize',resize);window.removeEventListener('resize',resize);document.documentElement.style.removeProperty('--workspace-height');};
   },[user?.id]);
-  useEffect(() => { setTheme(readTheme(user?.id)); setSettingsOpen(false); }, [user?.id]);
+  useEffect(() => { setTheme(readTheme(user?.id)); setSettingsOpen(false);setConversationOpen(false); }, [user?.id]);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#1c1c1e' : '#ffffff');
@@ -82,13 +84,13 @@ function App() {
     } catch { setNotice('Saída local concluída. Reconecte à rede para encerrar a sessão no servidor.'); }
     finally { setBusy(false); }
   }
-  return <main className={`shell ${user?'workspace':''}`}><header><div className="brand">m<span>z</span></div><p className="eyebrow">MYZAP</p><h1>Sua outra conta.<br/><span>Seu jeito de conversar.</span></h1><p className="intro">Um espaço para acompanhar suas conversas no celular.</p></header>
+  return <main className={`shell ${user?'workspace':''} ${conversationOpen?'has-conversation':''}`}><header><div className="brand">m<span>z</span></div><p className="eyebrow">MYZAP</p><h1>Sua outra conta.<br/><span>Seu jeito de conversar.</span></h1><p className="intro">Um espaço para acompanhar suas conversas no celular.</p></header>
     <section className="card" aria-busy={loading || busy}>
       {loading ? <p role="status">Carregando…</p> : user ? <>
         <div className="workspace-toolbar"><a className="workspace-brand" href="/" aria-label="MyZap, início"><span className="brand-mark"><Icon name="chat"/></span>myzap<span aria-hidden="true">.</span></a><div className="toolbar-actions"><button className="secondary" onClick={()=>setSettingsOpen(true)}><Icon name="settings"/>Ajustes</button><button className="secondary" onClick={logout} disabled={busy}><Icon name="logout"/>Sair</button></div></div>
         {settingsOpen&&<Settings email={user.email} theme={theme} onTheme={changeTheme} onClose={()=>setSettingsOpen(false)}><div className="account-connection"><h3>Conexão do WhatsApp</h3><ConnectionPanel accounts={accounts} onAccountChange={()=>{const owner=user.id;void api<{accounts:PublicAccount[]}>('/accounts').then(data=>{if(currentUser.current?.id===owner)setAccounts(data.accounts);}).catch(()=>{});}}/></div></Settings>}
         {!accounts.length&&<div className="connect-prompt"><h2>Suas conversas começam aqui</h2><p className="hint">Vincule seu WhatsApp para consultar o histórico.</p><button onClick={()=>setSettingsOpen(true)}>Conectar WhatsApp</button></div>}
-        {accounts[0]&&<Inbox key={user.id+accounts[0].id} account={accounts[0].id}/>}
+        {accounts[0]&&<Inbox key={user.id+accounts[0].id} account={accounts[0].id} onConversationChange={setConversationOpen} onOpenSettings={()=>setSettingsOpen(true)} onLogout={()=>{void logout();}}/>}
       </> : <>
         <p className="eyebrow">{invite ? 'VOCÊ RECEBEU UM CONVITE' : 'BEM-VINDO DE VOLTA'}</p><h2>{invite ? 'Crie sua senha' : 'Entre no MyZap'}</h2>
         <p className="hint">{invite ? 'Use entre 12 e 128 caracteres para proteger seu acesso.' : 'Use o email cadastrado pelo seu convite.'}</p>

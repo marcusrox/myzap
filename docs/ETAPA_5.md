@@ -32,6 +32,10 @@ preservação das tabelas anteriores e envio habilitado no `.env` do piloto.
 Aplicação reiniciada e disponível para testes do usuário, sem envio real pelo agente.
 Preparação e roteiro: [ETAPA_5A_HOMOLOGACAO.md](ETAPA_5A_HOMOLOGACAO.md).
 
+O usuário adiou esses testes físicos em 09/12/2026 para priorizar o visual da
+conversa, com referência ao Telegram. Envio real, teclado nos aparelhos e recibos
+continuam pendentes. A revisão visual usa dados sintéticos e não equivale a esse aceite.
+
 ## Decisões confirmadas pelo usuário
 
 - Começar a etapa 5 mantendo os testes físicos de recibos da etapa 4 pendentes.

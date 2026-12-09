@@ -1,6 +1,7 @@
-import {useEffect,useRef,useState,type FormEvent} from 'react';
+import {useEffect,useLayoutEffect,useRef,useState,type FormEvent} from 'react';
 import type {ConversationItem,MessageItem,SendCapabilities,SendCommand} from '@myzap/contracts';
 import {api,ApiFailure} from './api.js';
+import {Icon} from './Icon.js';
 
 export interface Draft {text:string;reply:Pick<MessageItem,'id'|'direction'|'participantName'|'contentState'|'body'|'type'>|null}
 export const sendErrors:Record<string,string>={QUOTE_UNAVAILABLE:'A mensagem citada não está mais disponível. Remova a citação para continuar.',PHONE_NOT_REGISTERED:'Esse número não está registrado no WhatsApp.',CONNECTION_NOT_READY:'O WhatsApp precisa estar conectado para enviar.',CAPABILITY_UNSUPPORTED:'O envio ainda não está habilitado nesta instalação.',SEND_KEY_CONFLICT:'Esta solicitação já foi usada com outro conteúdo. Confira o histórico antes de continuar.',SEND_REJECTED:'O WhatsApp recusou o envio.',AUTH_REQUIRED:'Entre novamente para continuar.',RATE_LIMITED:'Muitas solicitações. Aguarde um minuto antes de tentar novamente.',SESSION_CONFLICT:'O vínculo precisa ser verificado antes de enviar.'};
@@ -15,6 +16,9 @@ export function Composer({account,conversation,enabled,online,draft,onDraft,onAc
   const callback=useRef(onAccepted);callback.current=onAccepted;
   const update=useRef(onDraft);update.current=onDraft;
   const input=useRef<HTMLTextAreaElement>(null);
+  const resizeInput=()=>{const el=input.current;if(el){el.style.height='auto';el.style.height=`${Math.min(132,Math.max(42,el.scrollHeight+2))}px`;}};
+  useLayoutEffect(resizeInput,[draft.text]);
+  useEffect(()=>{window.addEventListener('resize',resizeInput);return()=>window.removeEventListener('resize',resizeInput);},[]);
   function remember(value:string|null){key.current=value;setPending(value);try{if(value)sessionStorage.setItem(storageKey,value);else sessionStorage.removeItem(storageKey);}catch{/* Request key stays in memory if storage is unavailable. */}}
   const accepted=(c:SendCommand)=>{remember(null);const d=current.current;if(d.text===c.text)update.current({...d,text:'',reply:null});callback.current();};
   useEffect(()=>{alive.current=true;const controller=new AbortController();const saved=key.current;
@@ -44,7 +48,7 @@ export function Composer({account,conversation,enabled,online,draft,onDraft,onAc
     {!online&&<p className="composer-hint" role="status">Sem internet. Seu rascunho permanece aqui; nada será enviado automaticamente.</p>}
     {!enabled&&<p className="composer-hint">Envio indisponível. Verifique o vínculo e a habilitação do envio.</p>}
     {pending&&!busy&&<p className="composer-hint" role="status">Confirmação da solicitação pendente. Confira o resultado antes de mudar o texto. <button type="button" className="secondary" disabled={!online} onClick={()=>void check()}>Consultar solicitação</button></p>}
-    <div className="composer-row"><label className="sr-only" htmlFor="message-text">Mensagem</label><textarea id="message-text" ref={input} rows={2} maxLength={4000} value={draft.text} disabled={busy} placeholder="Escreva uma mensagem" onChange={event=>onDraft({...draft,text:event.target.value})} onKeyDown={event=>{if((event.ctrlKey||event.metaKey)&&event.key==='Enter'&&!event.nativeEvent.isComposing){event.preventDefault();void submit();}}}/><button type="submit" disabled={busy||!online||!enabled||!draft.text.trim()||draft.text.length>4000}>{busy?'Registrando…':'Enviar'}</button></div>
+    <div className="composer-row"><label className="sr-only" htmlFor="message-text">Mensagem</label><textarea id="message-text" ref={input} rows={1} maxLength={4000} value={draft.text} disabled={busy} placeholder="Mensagem" onChange={event=>onDraft({...draft,text:event.target.value})} onKeyDown={event=>{if((event.ctrlKey||event.metaKey)&&event.key==='Enter'&&!event.nativeEvent.isComposing){event.preventDefault();void submit();}}}/><button type="submit" aria-label="Enviar" title={busy?'Registrando mensagem…':'Enviar mensagem'} disabled={busy||!online||!enabled||!draft.text.trim()||draft.text.length>4000}><Icon name={busy?'refresh':'send'} className={busy?'is-spinning':''}/></button></div>
     {draft.text.length>=3600&&<p className="composer-hint">{draft.text.length}/4000 caracteres</p>}
     {error&&<p role="alert" className="composer-error">{error}</p>}
   </form>;

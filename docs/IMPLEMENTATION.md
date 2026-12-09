@@ -181,6 +181,11 @@ Piloto habilitado posteriormente em 09/12/2026: contrato conferido na release
 anteriores e `WAHA_SEND_ENABLED=true` no `.env` local. API reiniciada, pronta
 localmente e aplicação pública disponível. Sessão própria WORKING; nenhum envio
 real pelo agente. [Roteiro e resultados pendentes](ETAPA_5A_HOMOLOGACAO.md).
+Revisão visual posterior em 09/12/2026: conversa compacta com referência ao Telegram,
+cabeçalho móvel único, metadados discretos, resposta por ícone, agrupamento visual
+e compositor expansível. Lint, tipos, build web e 13 E2E aprovados; aparência
+inspecionada nos dois temas e disponibilizada no piloto. Usuário manteve os testes
+físicos de envio/recibos pendentes para priorizar esse ajuste visual.
 
 - Web Push por dispositivo, preferências e limpeza de inscrições inválidas.
 - Texto, respostas citadas, nova conversa por número, imagens/documentos e gravação de áudio.

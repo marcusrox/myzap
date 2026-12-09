@@ -83,6 +83,13 @@ Os temas **Claro** e **Escuro** são salvos por usuário neste navegador. Sem es
 salva, a interface usa o tema do sistema ao entrar. Ao sair, volta ao tema do sistema;
 a escolha do usuário fica disponível para o próximo login.
 
+Na conversa, a apresentação compacta reúne horário e ícones de entrega junto ao
+texto, aproxima mensagens consecutivas do mesmo remetente e separa os dias com
+marcadores discretos. No celular, um único cabeçalho mostra a conversa; **Ajustes**,
+**Sair** e a ação explícita de leitura ficam no menu **Opções da conversa** (⋮).
+O ícone de resposta fica ao lado do balão, visível ao toque e ao passar o mouse
+no computador. O campo **Mensagem** cresce conforme a digitação, com envio por ícone.
+
 ## Imagens nas conversas
 
 As imagens JPEG, PNG, WebP e GIF têm uma prévia no chat, carregada conforme entra

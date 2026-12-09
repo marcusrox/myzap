@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment,useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ConversationItem, ConversationPage, MessageItem, MessagePage, ReceiptCommand, ReceiptRequest, UserPreferences,SendCommand,SendCapabilities } from '@myzap/contracts';
 import { api } from './api.js';
 import { Icon, avatarStyle } from './Icon.js';
@@ -8,6 +8,21 @@ import {Composer,NewConversation,sendErrors,type Draft} from './Composer.js';
 const time=(value:string|null)=>value?new Intl.DateTimeFormat('pt-BR',{hour:'2-digit',minute:'2-digit'}).format(new Date(value)):'';
 const title=(c:ConversationItem)=>c.name||c.displayName||(c.kind==='group'?'Grupo sem nome':'Conversa sem nome');
 const commandLabels:Record<string,string>={pending:'Confirmação pendente…',done:'Confirmação enviada.',failed:'Não foi possível enviar a confirmação.',cancelled:'Confirmação cancelada pela preferência atual.',unknown:'Resultado da confirmação desconhecido. Não reenviamos automaticamente.'};
+const day=(value:string|null)=>value?new Date(value).toLocaleDateString('pt-BR'):null;
+const dateLabel=(value:string)=>{const date=new Date(value),today=new Date(),yesterday=new Date();yesterday.setDate(today.getDate()-1);return day(value)===day(today.toISOString())?'Hoje':day(value)===day(yesterday.toISOString())?'Ontem':new Intl.DateTimeFormat('pt-BR',{day:'numeric',month:'long',...(date.getFullYear()!==today.getFullYear()?{year:'numeric'}:{})}).format(date);};
+const together=(a:MessageItem|undefined,b:MessageItem|undefined)=>!!(a&&b&&a.sentAt&&b.sentAt&&a.direction===b.direction&&a.participant===b.participant&&day(a.sentAt)===day(b.sentAt)&&Date.parse(b.sentAt)-Date.parse(a.sentAt)>=0&&Date.parse(b.sentAt)-Date.parse(a.sentAt)<300000);
+
+function MessageStatus({message:m}:{message:MessageItem}){
+  const label=m.ackError?'Falha no envio':(m.ack??0)>=3?'Lida':(m.ack??0)>=2?'Entregue':'Enviada';
+  return <div className="message-meta">{m.editedAt&&<span>editada</span>}<time dateTime={m.sentAt??undefined}>{time(m.sentAt)}</time>{m.direction==='outgoing'&&<span className={`delivery-status ${(m.ack??0)>=3?'is-read':''} ${m.ackError?'is-error':''}`} role="img" aria-label={label} title={label}><Icon name={m.ackError?'alert':(m.ack??0)>=2?'checks':'check'}/></span>}</div>;
+}
+
+function ConversationMenu({canRead,onRead,onSettings,onLogout}:{canRead:boolean;onRead:()=>void;onSettings?:()=>void;onLogout?:()=>void}){
+  const [open,setOpen]=useState(false),root=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null),id=useId();
+  useEffect(()=>{if(!open)return;const outside=(event:PointerEvent)=>{if(!root.current?.contains(event.target as Node))setOpen(false);};const escape=(event:KeyboardEvent)=>{if(event.key==='Escape'){event.preventDefault();setOpen(false);trigger.current?.focus();}};document.addEventListener('pointerdown',outside);document.addEventListener('keydown',escape);return()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape);};},[open]);
+  const act=(action:()=>void)=>{setOpen(false);trigger.current?.focus();action();};
+  return <div ref={root} className="chat-options"><button ref={trigger} className="chat-icon-button" aria-label="Opções da conversa" aria-expanded={open} aria-controls={id} onClick={()=>setOpen(!open)}><Icon name="options"/></button>{open&&<div id={id} className="chat-options-menu" role="group" aria-label="Ações da conversa">{onSettings&&<button onClick={()=>act(onSettings)}><Icon name="settings"/>Ajustes</button>}<button disabled={!canRead} onClick={()=>act(onRead)}><Icon name="checks"/>Marcar exibidas como lidas</button>{onLogout&&<button onClick={()=>act(onLogout)}><Icon name="logout"/>Sair</button>}</div>}</div>;
+}
 
 function MessageQuote({message,messages,account}:{message:MessageItem;messages:MessageItem[];account:string}){
   const quoted=message.quotedMessage??messages.find(item=>item.id===message.replyTo);
@@ -65,11 +80,12 @@ function AudioMessage({message,account,onPlayed,playbackConsent}:{message:Messag
   </div>;
 }
 
-export function Inbox({account}:{account:string}){
+export function Inbox({account,onConversationChange,onOpenSettings,onLogout}:{account:string;onConversationChange?:(open:boolean)=>void;onOpenSettings?:()=>void;onLogout?:()=>void}){
   const [sendCapabilities,setSendCapabilities]=useState<SendCapabilities>({text:false,newConversation:false,maxTextLength:4000});
   const [commands,setCommands]=useState<SendCommand[]>([]),[drafts,setDrafts]=useState<Record<string,Draft>>({}),[newConversation,setNewConversation]=useState(false);
   const [conversations,setConversations]=useState<ConversationItem[]>([]),[conversationCursor,setConversationCursor]=useState<string|null>(null);
   const [selected,setSelected]=useState<ConversationItem|null>(null),[messages,setMessages]=useState<MessageItem[]>([]),[messageCursor,setMessageCursor]=useState<string|null>(null);
+  useEffect(()=>{onConversationChange?.(!!selected);},[selected?.id,onConversationChange]);
   const [preferences,setPreferences]=useState<UserPreferences|null>(null),[settings,setSettings]=useState(false);
   const [reactionMessage,setReactionMessage]=useState<string|null>(null);
   const [commentMessage,setCommentMessage]=useState<string|null>(null);
@@ -191,13 +207,16 @@ export function Inbox({account}:{account:string}){
       </div>
     </aside>
     <section className="conversation-view" aria-label={selected?title(selected):'Selecione uma conversa'}>{selected?<>
-      <div className="chat-heading"><button className="chat-icon-button back" aria-label="Voltar" title="Voltar às conversas" onClick={()=>{setSelected(null);conversationButton.current?.focus();}}><Icon name="back"/></button><h3>{title(selected)}</h3>
-        <button className="chat-icon-button mark-read" aria-label="Marcar exibidas como lidas" title="Marcar mensagens exibidas como lidas" disabled={!preferences?.receiptsAvailable} onClick={()=>{const ids=messages.filter(m=>visible.current.has(m.id)&&m.direction==='incoming'&&m.contentState==='available').map(m=>m.id).slice(0,100);if(ids.length&&window.confirm('Enviar confirmação de leitura das mensagens exibidas ao WhatsApp?'))void receipt(ids,'read','explicit');}}><Icon name="checks"/></button></div>
+      <div className="chat-heading"><button className="chat-icon-button back" aria-label="Voltar" title="Voltar às conversas" onClick={()=>{setSelected(null);conversationButton.current?.focus();}}><Icon name="back"/></button><div className="chat-identity"><span className="avatar chat-avatar" style={avatarStyle(selected.id)} aria-hidden="true">{selected.kind==='group'?<Icon name="group"/>:title(selected).slice(0,1)}</span><div><h3 title={title(selected)}>{title(selected)}</h3><span className="chat-subtitle">{!online?'Sem internet':selected.kind==='group'?'Grupo':connectionStatus==='connected'?'WhatsApp conectado':'Histórico local'}</span></div></div>
+        <ConversationMenu key={selected.id} canRead={!!preferences?.receiptsAvailable} onSettings={onOpenSettings} onLogout={onLogout} onRead={()=>{const ids=messages.filter(m=>visible.current.has(m.id)&&m.direction==='incoming'&&m.contentState==='available').map(m=>m.id).slice(0,100);if(ids.length&&window.confirm('Enviar confirmação de leitura das mensagens exibidas ao WhatsApp?'))void receipt(ids,'read','explicit');}}/></div>
       <div ref={pane} className="messages" onScroll={()=>{const e=pane.current!;nearBottom.current=e.scrollHeight-e.scrollTop-e.clientHeight<80;if(nearBottom.current)setNewMessages(false);}}>
         {messageCursor&&<button className="secondary load-more" disabled={busy} onClick={()=>void older()}>Mensagens anteriores</button>}
         {!messages.length&&<p className="inbox-empty">Nenhuma mensagem disponível nesta conversa.</p>}
-        {messages.map(m=><article key={m.id} tabIndex={-1} data-message-id={m.id} className={`message ${m.direction==='outgoing'?'outgoing':'incoming'}`}>
-          {selected.kind==='group'&&m.participant&&<p className="participant">{m.participantName??m.participant}</p>}
+        {messages.map((m,index)=>{const joinedBefore=together(messages[index-1],m),joinedAfter=together(m,messages[index+1]),inline=m.type==='text'&&!!m.body&&!m.mediaId&&m.contentState==='available';return <Fragment key={m.id}>
+          {m.sentAt&&day(messages[index-1]?.sentAt??null)!==day(m.sentAt)&&<div className="date-separator"><time dateTime={m.sentAt}>{dateLabel(m.sentAt)}</time></div>}
+          <article tabIndex={-1} data-message-id={m.id} className={`message ${m.direction==='outgoing'?'outgoing':'incoming'} ${joinedBefore?'joined-before':''} ${joinedAfter?'joined-after':''} ${inline?'inline-meta':''} ${m.editedAt?'has-edit':''}`}>
+          <div className="message-content">
+          {selected.kind==='group'&&m.direction!=='outgoing'&&m.participant&&!joinedBefore&&<p className="participant">{m.participantName??m.participant}</p>}
           {m.replyTo&&!['reaction','comment'].includes(m.type)&&<MessageQuote message={m} messages={messages} account={account}/>}
           {m.contentState==='revoked'?<p className="muted">Mensagem apagada</p>:['reaction','comment'].includes(m.type)?<>
             <p>{m.type==='reaction'?(m.body===null?'Reação a uma publicação':m.body===''?'Reação removida':`Reação ${m.body}`):'Comentário em uma publicação'}</p>
@@ -205,16 +224,16 @@ export function Inbox({account}:{account:string}){
             {m.body===null&&<p className="muted">{m.type==='reaction'?'Emoji indisponível.':'Texto do comentário indisponível.'}</p>}
             <Publication message={m} loaded={messages.some(original=>original.id===m.publication?.id)} onOpen={()=>{const target=Array.from(pane.current?.querySelectorAll<HTMLElement>('[data-message-id]')??[]).find(el=>el.dataset.messageId===m.publication?.id);target?.scrollIntoView({behavior:'smooth',block:'center'});target?.focus({preventScroll:true});}}/>
           </>:m.type==='unsupported'?<p>Mensagem não suportada</p>:<>
-            {m.body&&<p className={`message-body ${m.type==='album'?'album-summary':''}`}>{m.type==='album'&&<Icon name="images"/>}{m.body}</p>}
+            {m.body&&<p className={`message-body ${m.type==='album'?'album-summary':''}`}>{m.type==='album'&&<Icon name="images"/>}{m.body}{inline&&<span className="message-meta-space" aria-hidden="true"/>}</p>}
             {m.type==='audio'&&m.mediaId&&<AudioMessage key={m.mediaId} message={m} account={account} playbackConsent={()=>prefs.current?.sendPlayedReceipts?prefs.current.revision:null} onPlayed={(id,revision)=>{const p=prefs.current;if(m.direction==='incoming'&&p?.sendPlayedReceipts&&p.revision===revision&&!played.current.has(id+':'+p.revision)){played.current.add(id+':'+p.revision);void receipt([id],'played','playback');}}}/>}
             {m.mediaId&&m.type==='image'&&<ImageMessage key={m.mediaId} account={account} mediaId={m.mediaId}/>}
             {m.mediaId&&!['audio','image'].includes(m.type)&&<a href={`/api/accounts/${account}/media/${m.mediaId}`} target="_blank" rel="noopener noreferrer">Baixar arquivo</a>}
           </>}
-          <div className="message-meta"><time>{time(m.sentAt)}</time>{m.editedAt&&<span>editada</span>}{m.direction==='outgoing'&&<span>{m.ackError?'erro':(m.ack??0)>=3?'lida':(m.ack??0)>=2?'entregue':'enviada'}</span>}</div>
-          {sendCapabilities.text&&m.contentState==='available'&&!['unsupported','reaction','comment'].includes(m.type)&&<button className="reply-action" aria-label={`Responder à mensagem ${m.body?.slice(0,40)??m.type}`} onClick={()=>{const id=selected.id;setDrafts(old=>({...old,[id]:{text:old[id]?.text??'',reply:m}}));}}>Responder</button>}
+          <MessageStatus message={m}/></div>
+          {sendCapabilities.text&&m.contentState==='available'&&!['unsupported','reaction','comment'].includes(m.type)&&<button className="reply-action" title="Responder" aria-label={`Responder à mensagem ${m.body?.slice(0,40)??m.type}`} onClick={()=>{const id=selected.id;setDrafts(old=>({...old,[id]:{text:old[id]?.text??'',reply:m}}));}}><Icon name="reply"/></button>}
           <div className="message-addons">{!!m.reactions?.length&&<button className="reaction-summary" aria-label={`Ver ${m.reactions.length} ${m.reactions.length===1?'reação':'reações'}`} onClick={()=>setReactionMessage(m.id)}><span aria-hidden="true">{[...new Set(m.reactions.map(r=>r.emoji??'?'))].slice(0,3).join(' ')}</span><span className="reaction-total">{m.reactions.length}</span></button>}
           {!!m.comments?.length&&<button className="reaction-summary comment-summary" aria-label={`Ver ${m.comments.length} ${m.comments.length===1?'comentário':'comentários'}`} onClick={()=>setCommentMessage(m.id)}><span aria-hidden="true">💬</span><span>{m.comments.length} {m.comments.length===1?'comentário':'comentários'}</span></button>}</div>
-        </article>)}
+        </article></Fragment>;})}
         {commands.filter(c=>c.status!=='sent').map(c=><div key={c.id} className={`outbound-command ${c.status==='unknown'?'is-uncertain':''}`} data-command-id={c.id}>
           <p className="message-body">{c.text}</p><p className="command-state" role="status">{{queued:'Aguardando envio',sending:'Enviando…',failed:'Falhou',unknown:'Resultado incerto: pode ter sido enviada. Não reenviamos automaticamente.',cancelled:'Cancelada',sent:'Enviada'}[c.status]}</p>
           {c.lastError&&c.status!=='unknown'&&<p className="composer-error">{sendErrors[c.lastError]??'Não foi possível concluir o envio.'}</p>}

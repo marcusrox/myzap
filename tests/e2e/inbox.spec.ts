@@ -57,7 +57,7 @@ test('mobile inbox paginates, plays private audio without receipts and clears it
   await expect.poll(()=>audio.evaluate(element=>(element as HTMLAudioElement).currentTime)).toBeGreaterThan(0);
   expect(receipts).toEqual([]);
   await page.screenshot({path:'test-results/stage4-inbox-mobile.png',fullPage:true});
-  await page.getByRole('button',{name:'Sair',exact:true}).click();
+  await page.getByRole('button',{name:'Opções da conversa',exact:true}).click();await page.getByRole('button',{name:'Sair',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Entre no MyZap'})).toBeVisible();
   await expect(page.getByText('Mensagem sintética 0',{exact:true})).toHaveCount(0);
   await expect.poll(()=>page.evaluate(()=>({local:localStorage.length,session:sessionStorage.length}))).toEqual({local:0,session:0});

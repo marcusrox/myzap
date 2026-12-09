@@ -4,6 +4,27 @@ Atualizado em 09/12/2026. Estado: envio de texto habilitado no piloto; testes de
 envio real e de teclado nos aparelhos ainda pendentes. Recibos físicos continuam
 adiados. Referências: [escopo](ETAPA_5.md), [contratos](ETAPA_5A_CONTRATOS.md).
 
+Decisão posterior em 09/12/2026: o usuário manteve todos os testes físicos de envio
+abaixo pendentes para priorizar a aparência da tela de conversa, com referência
+ao Telegram. Nenhum desses cenários deve ser considerado aprovado pela revisão visual.
+
+## Revisão visual da conversa em 09/12/2026
+
+Tela compactada com referência visual fornecida pelo usuário: cabeçalho único no
+celular, menu de ações, identificação por avatar/iniciais, balões menores, horário
+na última linha quando há espaço, status por ícones acessíveis e ícone lateral de
+resposta. Mensagens consecutivas do mesmo remetente têm espaçamento reduzido;
+datas aparecem em separadores discretos. No tema escuro, mensagens de saída usam
+violeta, mantendo contraste com as recebidas. Campo de uma linha cresce com o texto.
+
+Verificações: lint, tipos e build web aprovados; 13 E2E aprovados com provedor fake.
+Capturas de conversa individual/grupo, temas claro/escuro, 320/390 px, viewport
+reduzido e desktop inspecionadas. O cenário sintético de densidade confirmou ao
+menos dez mensagens inteiras visíveis em 390 × 844, além de verificar ações,
+estado de entrega acessível, menu/teclado e expansão/retração do compositor.
+Interface, JS, CSS e service worker públicos correspondem ao build novo (HTTP 200).
+Testes físicos de envio, teclado e recibos continuam pendentes por escolha do usuário.
+
 ## Preparação executada
 
 - Instalação consultada por GET: WAHA 2026.11.1, GOWS, CORE.
@@ -55,12 +76,12 @@ Não alterar as preferências de recibos para este roteiro.
 
 1. Abrir a PWA em https://myzap-dev.idevs.com.br. Se aparecer atualização, tocar
    **Atualizar agora**. Se a tela antiga persistir, fechar e reabrir; confirmar o
-   campo **Escreva uma mensagem**, **Enviar** e **Nova conversa** na lista.
+   campo **Mensagem**, botão com ícone de envio e **Nova conversa** na lista.
 2. Texto individual: abrir a conversa de teste, escrever `Teste 5A — iPhone` ou
    `Teste 5A — S21`, e tocar Enviar uma vez. Destinatário confirma recebimento
    único e texto correto. Conferir estados enviados sem confundir aceitação com
    entrega/leitura. Uma segunda mensagem pode ter duas linhas; Enter deve quebrar linha.
-3. Citação: pedir uma mensagem nova ao destinatário. Tocar **Responder** nessa
+3. Citação: pedir uma mensagem nova ao destinatário. Tocar no ícone **Responder** ao lado dessa
    mensagem, conferir a prévia, digitar resposta e enviar. No WhatsApp oficial,
    confirmar que a resposta está ligada ao original correto. Preparar outra citação
    e usar o × para cancelar antes de enviar; não deve sobrar citação inadvertida.
