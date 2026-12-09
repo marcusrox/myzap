@@ -1,9 +1,29 @@
 # Etapa 5 — envio e notificações
 
 Especificação de produto e implementação revisada em 09/12/2026.
-Estado: planejamento iniciado; recursos desta etapa ainda não implementados.
+Estado: propostas e limites aprovados; etapa 5A implementada e validada localmente,
+com habilitação e homologação reais pendentes. Entregas 5B–5D ainda não implementadas.
+Contrato: [ETAPA_5A_CONTRATOS.md](ETAPA_5A_CONTRATOS.md).
 Referências: [PRD](PRD.md), [arquitetura](ARCHITECTURE.md),
 [plano](IMPLEMENTATION.md) e [etapa 4](ETAPA_4.md).
+
+## Evidências locais da etapa 5A em 09/12/2026
+
+Lint, tipos, build, 114 testes Vitest e 12 testes Playwright aprovados no Windows.
+Smoke do JavaScript compilado confirmou migrations, Argon2, sessão, readiness e
+FFprobe. Inclui testes de concorrência/idempotência, ordem de envio, citação
+revogada/fora da conversa, timeout, cancelamento, logout/expiração, retomada após
+reabrir SQLite, lease recuperado, webhook antecipado, limpeza de texto revogado,
+resolução de número/aliases e isolamento HTTP. E2E confirma texto multilinha,
+resposta em grupo, rascunhos/offline, número sem envio automático e resposta HTTP
+perdida recuperada após reload sem outra submissão. Capturas móveis clara/escura,
+nova conversa e viewport reduzido inspecionadas; não substituem teclado físico.
+
+Migração 009 preparada e testada em bases temporárias; não aplicada à base do
+piloto. Nenhuma mensagem real enviada ou configuração do piloto alterada nesta
+implementação. OpenAPI `/-json` da instalação retornou 404; conferência efetiva do
+contrato e envio em conversa controlada permanecem pendentes antes da habilitação.
+Recibos físicos continuam adiados conforme decisão do usuário.
 
 ## Decisões confirmadas pelo usuário
 
@@ -15,9 +35,10 @@ Referências: [PRD](PRD.md), [arquitetura](ARCHITECTURE.md),
   notificações. Validar cada entrega antes da próxima.
 - Preservar interface compacta, temas e comportamento existente de recibos.
 
-Os comportamentos e limites abaixo são a proposta inicial detalhada para revisão.
-Valores de tamanho/duração/retenção não foram escolhidos pelo usuário nem medidos
-contra a instalação WAHA; devem ser ajustados se a validação indicar necessidade.
+Em 09/12/2026, o usuário aprovou os comportamentos e limites propostos abaixo e
+autorizou implementar a etapa 5A. Os limites ainda precisam respeitar capacidades
+efetivamente comprovadas na instalação WAHA; incompatibilidades exigem aviso e
+ajuste explícito, sem prometer suporte inexistente.
 
 ## Objetivo e limites do escopo
 
@@ -95,9 +116,9 @@ PostgreSQL e implantação em servidor continuam separados.
 
 Regras obrigatórias:
 
-1. Comando com chave única por conta, hash do conteúdo/destino e referência de citação.
+1. Comando com chave única por conta, hash do texto/citação e comparação do destino.
    Repetir a mesma chave retorna a mesma operação; mudar o conteúdo retorna conflito.
-   O hash valida repetição da requisição, não serve para identificar mensagens remotas.
+   Essa comparação valida repetição da requisição, não identifica mensagens remotas.
 2. Persistir comando e tarefa na mesma transação; conservar o mesmo ID se a resposta
    ao navegador se perder. Ao recarregar, consultar o comando antes de qualquer nova tentativa.
 3. Marcar início da tentativa duravelmente antes da chamada ao provedor. Reinício,
@@ -280,12 +301,12 @@ a sessão própria do piloto, preservando outras sessões e integrações.
 - [MDN: MediaRecorder.isTypeSupported](https://developer.mozilla.org/en-US/docs/Web/API/MediaRecorder/isTypeSupported_static):
   detectar formato; resultado positivo não elimina falhas de recursos na captura.
 
-## Decisões ainda abertas
+## Aprovação das propostas e validações técnicas restantes
 
-- Ratificar ou ajustar limites propostos de texto, legenda, formatos, arquivos e voz.
-- Confirmar preferência por um anexo por envio e gravação por toque com prévia.
-- Ratificar política de notificações de grupos (todas as mensagens elegíveis inicialmente),
-  exclusão de reações/comentários, frescor de cinco minutos e agrupamento por conversa.
+- Aprovados: limites de texto, legenda, formatos, arquivos e voz descritos acima.
+- Aprovados: um anexo por envio e gravação por toque com prévia.
+- Aprovados: todas as mensagens elegíveis de grupos inicialmente, exclusão de
+  reações/comentários, frescor de cinco minutos e agrupamento por conversa.
 - Avaliar silenciamento por conversa, horário silencioso e badges como extensão;
   ainda não incluídos como requisitos desta primeira implementação.
 - Conferir capacidades WAHA, captura/HEIC dos celulares e transporte da prévia privada;

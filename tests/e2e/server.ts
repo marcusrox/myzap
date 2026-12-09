@@ -5,6 +5,7 @@ import { buildApp } from '../../apps/api/src/app.js';
 import { loadConfig } from '../../apps/api/src/config.js';
 import { migrate, openDatabase } from '../../apps/api/src/persistence/database.js';
 import { FakeGateway } from '../../apps/api/test/fake-gateway.js';
+import { FakeTextGateway } from '../../apps/api/test/fake-text-gateway.js';
 import { remoteMessage } from '../../apps/api/test/integration-fixture.js';
 import { spawnSync } from 'node:child_process';
 // Own the server in Playwright's setup/teardown process. Windows webServer
@@ -29,14 +30,16 @@ export default async function setup() {
   try {
     const path = join(directory, 'browser.sqlite'); connection = openDatabase(path);
     await migrate(connection);
-    const config = loadConfig({ NODE_ENV: 'test', DATABASE_PATH: path, MEDIA_DIRECTORY:join(directory,'media'), PUBLIC_ORIGIN: 'http://127.0.0.1:4179', PORT: '4179',
-      WAHA_ENABLED:'true',WAHA_PROVISIONING_ENABLED:'true',WAHA_RECEIPTS_ENABLED:'true',WAHA_BASE_URL:'https://provider.test',WAHA_API_KEY:'synthetic-only',WAHA_WEBHOOK_HMAC_MASTER_KEY:'ab'.repeat(32),WAHA_WEBHOOK_PUBLIC_BASE_URL:'https://myzap.test',SYNC_SCHEDULER_ENABLED:'false' }, false);
+    const config = loadConfig({ NODE_ENV: 'test', DATABASE_PATH: path, MEDIA_DIRECTORY:join(directory,'media'), PUBLIC_ORIGIN: 'http://127.0.0.1:4179', PORT: '4179',AUTH_RATE_LIMIT:'100',
+      WAHA_ENABLED:'true',WAHA_PROVISIONING_ENABLED:'true',WAHA_RECEIPTS_ENABLED:'true',WAHA_SEND_ENABLED:'true',WAHA_BASE_URL:'https://provider.test',WAHA_API_KEY:'synthetic-only',WAHA_WEBHOOK_HMAC_MASTER_KEY:'ab'.repeat(32),WAHA_WEBHOOK_PUBLIC_BASE_URL:'https://myzap.test',SYNC_SCHEDULER_ENABLED:'false' }, false);
     const gateway=new FakeGateway();const shown=new Set<string>();
     gateway.onQr=a=>{if(!shown.has(a.id)){shown.add(a.id);gateway.sessions.get(a.externalSessionId)!.status='FAILED';}};
     const originalCode=gateway.requestPairingCode.bind(gateway);
     gateway.requestPairingCode=async(a,phone)=>{const response=await originalCode(a,phone);gateway.sessions.get(a.externalSessionId)!.status='WORKING';return response;};
-    const built = buildApp(config, connection, { logger: false,gateway,receiptGateway:{async send(){ /* Synthetic receipts only. */ }} });
+    const textGateway=new FakeTextGateway();
+    const built = buildApp(config, connection, { logger: false,gateway,textGateway,receiptGateway:{async send(){ /* Synthetic receipts only. */ }} });
     app = built.app;
+    app.get('/__e2e/sends',async()=>({items:textGateway.sends}));
     const { auth } = built;
     const token = await auth.invite('browser@example.test');
     const connectToken=await auth.invite('connection@example.test');

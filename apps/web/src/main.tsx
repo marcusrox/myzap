@@ -11,6 +11,7 @@ import { Settings, readTheme, type Theme } from './Settings.js';
 
 const fragment = new URLSearchParams(location.hash.slice(1));
 const initialInvite = fragment.get('invite');
+function clearSendKeys(){try{for(const key of Object.keys(sessionStorage))if(key.startsWith('myzap-send:'))sessionStorage.removeItem(key);}catch{/* Session storage may be disabled. */}}
 if (location.hash) history.replaceState(null, '', location.pathname + location.search);
 
 function App() {
@@ -19,6 +20,12 @@ function App() {
   const [accounts, setAccounts] = useState<PublicAccount[]>([]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [theme, setTheme] = useState<Theme>(() => readTheme());
+  useEffect(()=>{
+    if(!user)return;const viewport=window.visualViewport;
+    const resize=()=>{if(viewport&&Math.abs(viewport.scale-1)<.01)document.documentElement.style.setProperty('--workspace-height',`${viewport.height}px`);};
+    resize();viewport?.addEventListener('resize',resize);window.addEventListener('resize',resize);
+    return()=>{viewport?.removeEventListener('resize',resize);window.removeEventListener('resize',resize);document.documentElement.style.removeProperty('--workspace-height');};
+  },[user?.id]);
   useEffect(() => { setTheme(readTheme(user?.id)); setSettingsOpen(false); }, [user?.id]);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -35,7 +42,7 @@ function App() {
   useEffect(() => {
     let active = true;const controller=new AbortController(),version=authVersion.current;
     const channel=typeof BroadcastChannel!=='undefined'?new BroadcastChannel('myzap-auth'):null;
-    const clear=()=>{authVersion.current++;setUser(null);setAccounts([]);setPassword('');setEmail('');setInvite(null);for(const el of document.querySelectorAll('audio'))el.pause();};
+    const clear=()=>{authVersion.current++;clearSendKeys();setUser(null);setAccounts([]);setPassword('');setEmail('');setInvite(null);for(const el of document.querySelectorAll('audio'))el.pause();};
     const expired=()=>clear();const broadcast=()=>clear();
     window.addEventListener('myzap:expired',expired);channel?.addEventListener('message',broadcast);
     const finishLogout=async()=>{if(localStorage.getItem('myzap-logout-pending')){await api('/auth/logout',{},controller.signal);localStorage.removeItem('myzap-logout-pending');}};
@@ -65,6 +72,7 @@ function App() {
     finally { setBusy(false); }
   }
   async function logout() {
+    clearSendKeys();
     authVersion.current++;
     setBusy(true); setError('');
     setUser(null);setAccounts([]);setEmail('');setPassword('');setInvite(null);setNotice('');

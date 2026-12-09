@@ -15,6 +15,7 @@ export class ConnectionService {
   private loop:ReturnType<typeof setInterval>|null=null;private stopping=false;
   onRevoked:(messageId:string)=>void=()=>{};
   onReceiptJob?: (job:Job)=>Promise<void>;
+  onSendJob?: (job:Job)=>Promise<void>;
   constructor(public readonly store:IntegrationStore,public readonly config:Config['integration'],private gateway:Gateway,public readonly clock:()=>Date=()=>new Date(),private jitter:()=>number=Math.random){}
   private now(){return this.clock().toISOString();}
   enabled(control=false){if(!this.config.enabled)throw new IntegrationError('INTEGRATION_DISABLED');if(control&&!this.config.provisioning)throw new IntegrationError('PROVISIONING_DISABLED');}
@@ -65,6 +66,7 @@ export class ConnectionService {
   async qr(owner:string,id:string){const a=await this.owned(owner,id);this.managed(a);this.enabled();if(a.status!=='awaiting_link')throw new IntegrationError('CHALLENGE_NOT_READY');return this.gateway.getQr(a);}
   async code(owner:string,id:string,phone:string){const a=await this.owned(owner,id);this.managed(a);this.enabled(true);if(a.status!=='awaiting_link')throw new IntegrationError('CHALLENGE_NOT_READY');const remote=await this.gateway.getSession(a);if(!remote)throw new IntegrationError('CONNECTION_NOT_READY');this.verifyRemote(a,remote);if(!remote.pairingCode)throw new IntegrationError('CAPABILITY_UNSUPPORTED');return this.gateway.requestPairingCode(a,phone);}
   verifyRemote(a:ManagedAccount,r:RemoteSession){if(r.name!==a.externalSessionId||r.metadata['myzap.accountId']!==a.id||r.metadata['myzap.creationOperationId']!==a.creationOperationId)throw new IntegrationError('SESSION_CONFLICT');this.pairingCapabilities.set(a.id,r.pairingCode);}
+  async verifyOperationalSession(a:ManagedAccount){this.enabled();this.managed(a);const r=await this.gateway.getSession(a);if(!r)throw new IntegrationError('CONNECTION_NOT_READY');this.verifyRemote(a,r);if(r.status!=='WORKING')throw new IntegrationError('CONNECTION_NOT_READY');return r;}
   private localStatus(remote:string):ManagedAccount['status']{
     if(remote==='WORKING')return 'connected';if(remote==='SCAN_QR_CODE')return 'awaiting_link';if(remote==='STOPPED'||remote==='FAILED')return 'relink_required';
     if(remote==='STARTING')return 'provisioning';return 'error';
@@ -237,6 +239,7 @@ export class ConnectionService {
       observed=a;
       if(job.type==='connection')await this.remoteConnection(job,a);else if(job.type==='event')await this.eventJob(job,a);else if(job.type==='sync')await this.syncJob(job,a);
       else if(job.type==='receipt'&&this.onReceiptJob)await this.onReceiptJob(job);
+      else if(job.type==='send-text'&&this.onSendJob)await this.onSendJob(job);
       else if(job.type==='verify-session'){
         const remote=await this.gateway.getSession(a);if(!remote)throw new IntegrationError('PROVIDER_UNAVAILABLE',true);this.verifyRemote(a,remote);
         await this.store.run(async tx=>{

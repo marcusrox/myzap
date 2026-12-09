@@ -160,13 +160,22 @@ aparelhos indisponíveis nem promessa de histórico offline no celular.
 
 ## Etapa 5 — notificações e envio
 
-Especificação detalhada: [ETAPA_5.md](ETAPA_5.md). Planejamento iniciado em
+Especificação detalhada: [ETAPA_5.md](ETAPA_5.md). Propostas e limites aprovados em
 09/12/2026. Usuário autorizou avançar mantendo os testes físicos de recibos da
 etapa 4 pendentes. Não declarar a etapa anterior inteiramente homologada.
 
 Decisões confirmadas: notificações com nome e prévia; nova conversa por número;
 ordem de implementação texto/respostas → imagens/documentos → voz → Web Push.
-Limites e comportamentos complementares estão propostos para revisão na especificação.
+Limites e comportamentos complementares aprovados. Etapa 5A implementada localmente:
+compositor de texto, respostas citadas, consulta de número/nova conversa, comandos
+duráveis, recuperação de resposta perdida, cancelamento antes do início e estado
+incerto sem reenvio automático. Contratos: [ETAPA_5A_CONTRATOS.md](ETAPA_5A_CONTRATOS.md).
+Migration 009 preparada; configuração `WAHA_SEND_ENABLED=false` por padrão.
+Homologação do WAHA e testes físicos de envio ainda pendentes; não habilitada
+na estação piloto nesta implementação. Anexos, gravação e push continuam posteriores.
+Evidências em 09/12/2026: lint, tipos, build, 114 testes Vitest, 12 E2E e smoke do
+JavaScript compilado aprovados. Capturas móveis inspecionadas nos dois temas e
+com viewport reduzido; validação de teclado e envio nos aparelhos reais pendente.
 
 - Web Push por dispositivo, preferências e limpeza de inscrições inválidas.
 - Texto, respostas citadas, nova conversa por número, imagens/documentos e gravação de áudio.

@@ -4,7 +4,8 @@ Revisado em 2026-12-09. Etapa 3 homologada localmente; etapa 4 implementada,
 com fotos/zoom, áudio com avanço/retrocesso, histórico, retorno do segundo plano,
 recuperação da rede e logout confirmados no iPhone e Galaxy S21. Testes físicos
 de recibos continuam pendentes, adiados pelo usuário para iniciar a etapa 5.
-Especificação em revisão: [etapa 5](ETAPA_5.md).
+Especificação aprovada: [etapa 5](ETAPA_5.md). Texto, respostas e nova conversa
+implementados e validados localmente, com habilitação/homologação real pendentes.
 Reprodução com recibo inclui leitura daquele áudio, mediante aviso aprovado.
 Detalhes: [etapa 4](ETAPA_4.md). Decisões abertas estão explícitas.
 
@@ -131,7 +132,8 @@ mas recursos e disponibilidade do servidor WAHA continuam compartilhados.
 - Retenção de mensagens, cache de mídias e backups.
 - Confirmado em 09/12/2026: notificações com nome e prévia da mensagem, nova
   conversa por número e implementação de texto/respostas, anexos, voz e push nessa
-  ordem. Detalhes propostos e decisões complementares em [ETAPA_5.md](ETAPA_5.md).
+  ordem. Propostas e limites complementares aprovados pelo usuário; detalhes em
+  [ETAPA_5.md](ETAPA_5.md) e contratos de texto em [ETAPA_5A_CONTRATOS.md](ETAPA_5A_CONTRATOS.md).
 - Versões mínimas de Android/iOS e aparelhos de homologação.
 
 Alterações de escopo devem ser refletidas neste documento antes de entrar no plano.

@@ -50,6 +50,29 @@ Backup pode ser feito com a API ativa. Em encerramento normal o lock é removido
 Após queda abrupta, confira o PID no arquivo `<banco>.lockfile` e confirme que o
 processo terminou antes de remover somente esse lock; nunca apague o banco para desbloquear.
 
+## Envio de texto — etapa 5A
+
+Implementação local de texto, respostas citadas e nova conversa por número. O envio
+fica desabilitado por padrão com `WAHA_SEND_ENABLED=false`, independente das opções
+de provisionamento e recibos. Antes de habilitar no piloto, conferir o contrato da
+instalação WAHA e homologar com uma conversa controlada. Detalhes de estados,
+limites e rotas em [docs/ETAPA_5A_CONTRATOS.md](docs/ETAPA_5A_CONTRATOS.md).
+
+A versão exige a migration 009; seguir o procedimento existente de backup e
+migration com API parada antes de atualizar uma base do piloto. Os testes usam
+base temporária e gateway simulado; não habilitam nem enviam mensagens reais.
+
+Quando habilitado, escreva até 4.000 unidades UTF-16 (emojis podem contar como duas),
+use Enter para quebrar linha ou Ctrl/Cmd+Enter para enviar. Responder prepara uma
+citação removível. Nova conversa consulta um número internacional com + e código
+do país, sem enviar mensagem automaticamente. Rascunhos por conversa duram enquanto
+a sessão da interface estiver aberta; não são salvos para depois de recarregar.
+
+Solicitações pendentes podem ser canceladas antes de iniciar a tentativa. Resultado
+incerto exige verificar o histórico; não há reenvio automático. Preparar nova
+tentativa ainda exige tocar em Enviar e avisa do risco de duplicação quando aplicável.
+Anexos, gravação de voz e notificações continuam nas próximas entregas da etapa 5.
+
 ## Aparência e ajustes
 
 A interface mantém o topo e a lista de conversas compactos no celular. O botão

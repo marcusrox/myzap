@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import type { ConversationItem, ConversationPage, MessageItem, MessagePage, ReceiptCommand, ReceiptRequest, UserPreferences } from '@myzap/contracts';
+import type { ConversationItem, ConversationPage, MessageItem, MessagePage, ReceiptCommand, ReceiptRequest, UserPreferences,SendCommand,SendCapabilities } from '@myzap/contracts';
 import { api } from './api.js';
 import { Icon, avatarStyle } from './Icon.js';
 import { ImageMessage } from './ImageMessage.js';
+import {Composer,NewConversation,sendErrors,type Draft} from './Composer.js';
 
 const time=(value:string|null)=>value?new Intl.DateTimeFormat('pt-BR',{hour:'2-digit',minute:'2-digit'}).format(new Date(value)):'';
 const title=(c:ConversationItem)=>c.name||c.displayName||(c.kind==='group'?'Grupo sem nome':'Conversa sem nome');
@@ -65,6 +66,8 @@ function AudioMessage({message,account,onPlayed,playbackConsent}:{message:Messag
 }
 
 export function Inbox({account}:{account:string}){
+  const [sendCapabilities,setSendCapabilities]=useState<SendCapabilities>({text:false,newConversation:false,maxTextLength:4000});
+  const [commands,setCommands]=useState<SendCommand[]>([]),[drafts,setDrafts]=useState<Record<string,Draft>>({}),[newConversation,setNewConversation]=useState(false);
   const [conversations,setConversations]=useState<ConversationItem[]>([]),[conversationCursor,setConversationCursor]=useState<string|null>(null);
   const [selected,setSelected]=useState<ConversationItem|null>(null),[messages,setMessages]=useState<MessageItem[]>([]),[messageCursor,setMessageCursor]=useState<string|null>(null);
   const [preferences,setPreferences]=useState<UserPreferences|null>(null),[settings,setSettings]=useState(false);
@@ -86,14 +89,17 @@ export function Inbox({account}:{account:string}){
     try {
       do {
         refreshAgain.current=false;const current=selection.current;
-        const [page,p,connection]=await Promise.all([request<ConversationPage>(`/accounts/${account}/conversations`),request<UserPreferences>('/preferences'),request<{status:string|null;lastError:string|null}>(`/accounts/${account}/overview`)]);
+        const [page,p,connection,capabilities]=await Promise.all([request<ConversationPage>(`/accounts/${account}/conversations`),request<UserPreferences>('/preferences'),request<{status:string|null;lastError:string|null}>(`/accounts/${account}/overview`),request<SendCapabilities>(`/accounts/${account}/send-capabilities`)]);
+        setSendCapabilities(capabilities);
         const fresh=[...page.items];let listCursor=page.nextCursor;const wantedConversations=Math.max(30,currentConversations.current.length);
         while(listCursor&&fresh.length<wantedConversations){const older:ConversationPage=await request<ConversationPage>(`/accounts/${account}/conversations?cursor=${encodeURIComponent(listCursor)}`);fresh.push(...older.items);listCursor=older.nextCursor;}
         setConversations(fresh);setConversationCursor(listCursor);setPreferences(old=>!old||p.revision>=old.revision?p:old);setSyncStatus(page.syncStatus);setConnectionStatus(connection.lastError?'unavailable':connection.status??'');
         if(current){
+          const outgoing=await request<{items:SendCommand[]}>(`/accounts/${account}/conversations/${current.id}/send-commands`);
           const wanted=Math.max(30,currentMessages.current.length);let cursor:string|null=null;const all:MessageItem[]=[];let nextConversation:MessagePage["conversation"];
           do{const next:MessagePage=await request<MessagePage>(`/accounts/${account}/conversations/${current.id}/messages${cursor?'?cursor='+encodeURIComponent(cursor):''}`);all.push(...next.items);nextConversation=next.conversation;cursor=next.nextCursor;}while(cursor&&all.length<wanted);
           if(selection.current?.id===current.id){
+            setCommands(outgoing.items.reverse());
             if(!nearBottom.current&&all.some(m=>!currentMessages.current.some(old=>old.id===m.id)))setNewMessages(true);
             setMessages(all.reverse());setMessageCursor(cursor);if(nextConversation){setSelected(old=>old?{...old,...nextConversation}:old);}
           }
@@ -119,11 +125,12 @@ export function Inbox({account}:{account:string}){
     connect();void refresh();
     return()=>{controller.current.abort();source?.close();clearInterval(fallback);clearTimeout(markTimer.current);document.removeEventListener('visibilitychange',visibility);window.removeEventListener('online',network);window.removeEventListener('offline',network);};
   },[account,refresh,request]);
-  useEffect(()=>{initialScroll.current=true;nearBottom.current=true;visible.current.clear();marked.current.clear();queued.current.clear();clearTimeout(markTimer.current);setMessages([]);setMessageCursor(null);setReactionMessage(null);setCommentMessage(null);setNewMessages(false);setNotice('');void refresh();},[selected?.id,refresh]);
+  useEffect(()=>{initialScroll.current=true;nearBottom.current=true;visible.current.clear();marked.current.clear();queued.current.clear();clearTimeout(markTimer.current);setMessages([]);setCommands([]);setMessageCursor(null);setReactionMessage(null);setCommentMessage(null);setNewMessages(false);setNotice('');void refresh();},[selected?.id,refresh]);
   useEffect(()=>{if(reactionMessage&&!messages.some(m=>m.id===reactionMessage))setReactionMessage(null);},[messages,reactionMessage]);
   useEffect(()=>{if(commentMessage&&!messages.some(m=>m.id===commentMessage))setCommentMessage(null);},[messages,commentMessage]);
+  useEffect(()=>{if(!selected)return;setDrafts(old=>{const d=old[selected.id],latest=d?.reply?messages.find(m=>m.id===d.reply?.id):undefined;if(!d?.reply||!latest||latest.contentState===d.reply.contentState&&latest.body===d.reply.body)return old;return {...old,[selected.id]:{...d,reply:latest}};});},[messages,selected?.id]);
   const markCommentsSeen=useCallback(async(ids:string[])=>{const c=selection.current;if(c)await request(`/accounts/${account}/conversations/${c.id}/local-read`,{messageIds:ids});},[account,request]);
-  useLayoutEffect(()=>{const el=pane.current;if(!el)return;if(anchor.current!==null){el.scrollTop+=el.scrollHeight-anchor.current;anchor.current=null;}else if(initialScroll.current||nearBottom.current){el.scrollTop=el.scrollHeight;initialScroll.current=false;}},[messages]);
+  useLayoutEffect(()=>{const el=pane.current;if(!el)return;if(anchor.current!==null){el.scrollTop+=el.scrollHeight-anchor.current;anchor.current=null;}else if(initialScroll.current||nearBottom.current){el.scrollTop=el.scrollHeight;initialScroll.current=false;}},[messages,commands]);
 
   const receipt=useCallback(async(ids:string[],type:'read'|'played',reason:ReceiptRequest['reason'])=>{
     const c=selection.current,p=prefs.current;if(!c||!p?.receiptsAvailable||!ids.length)return;
@@ -166,7 +173,7 @@ export function Inbox({account}:{account:string}){
     catch{setError('Não foi possível salvar a preferência.');}finally{setBusy(false);}
   }
   return <section className={`inbox ${selected?'has-selection':''}`} aria-label="Conversas">
-    <aside className="conversation-list"><div className="inbox-heading"><h2><Icon name="chat"/>Conversas</h2><button className="secondary" aria-expanded={settings} onClick={()=>setSettings(!settings)}><Icon name="sliders"/>Preferências</button></div>
+    <aside className="conversation-list"><div className="inbox-heading"><h2><Icon name="chat"/>Conversas</h2><div className="inbox-heading-actions"><button className="secondary" aria-label="Nova conversa" title="Nova conversa" disabled={!online||!sendCapabilities.newConversation||connectionStatus!=='connected'} onClick={()=>setNewConversation(true)}><Icon name="more"/></button><button className="secondary" aria-expanded={settings} onClick={()=>setSettings(!settings)}><Icon name="sliders"/>Preferências</button></div></div>
       <p className={`connection-state ${online&&connectionStatus==='connected'?'is-online':'needs-attention'}`} role="status"><span className="status-dot" aria-hidden="true"/>{!online?'Sem conexão com a rede':connectionStatus==='connected'?stream:connectionStatus==='unavailable'?'WhatsApp indisponível · histórico local':'Verifique o vínculo do WhatsApp'} · Histórico parcial{syncStatus==='failed'?' · Falha na sincronização':''}</p>
       {settings&&<div className="preferences"><h3>Confirmações no WhatsApp</h3><p>Abrir conversas e ouvir áudios não envia confirmações por padrão.</p>
         <label><input type="checkbox" checked={preferences?.sendReadReceipts??false} disabled={!preferences?.receiptsAvailable||busy} onChange={()=>void togglePreference('sendReadReceipts')}/>Confirmar novas visualizações</label>
@@ -204,14 +211,23 @@ export function Inbox({account}:{account:string}){
             {m.mediaId&&!['audio','image'].includes(m.type)&&<a href={`/api/accounts/${account}/media/${m.mediaId}`} target="_blank" rel="noopener noreferrer">Baixar arquivo</a>}
           </>}
           <div className="message-meta"><time>{time(m.sentAt)}</time>{m.editedAt&&<span>editada</span>}{m.direction==='outgoing'&&<span>{m.ackError?'erro':(m.ack??0)>=3?'lida':(m.ack??0)>=2?'entregue':'enviada'}</span>}</div>
+          {sendCapabilities.text&&m.contentState==='available'&&!['unsupported','reaction','comment'].includes(m.type)&&<button className="reply-action" aria-label={`Responder à mensagem ${m.body?.slice(0,40)??m.type}`} onClick={()=>{const id=selected.id;setDrafts(old=>({...old,[id]:{text:old[id]?.text??'',reply:m}}));}}>Responder</button>}
           <div className="message-addons">{!!m.reactions?.length&&<button className="reaction-summary" aria-label={`Ver ${m.reactions.length} ${m.reactions.length===1?'reação':'reações'}`} onClick={()=>setReactionMessage(m.id)}><span aria-hidden="true">{[...new Set(m.reactions.map(r=>r.emoji??'?'))].slice(0,3).join(' ')}</span><span className="reaction-total">{m.reactions.length}</span></button>}
           {!!m.comments?.length&&<button className="reaction-summary comment-summary" aria-label={`Ver ${m.comments.length} ${m.comments.length===1?'comentário':'comentários'}`} onClick={()=>setCommentMessage(m.id)}><span aria-hidden="true">💬</span><span>{m.comments.length} {m.comments.length===1?'comentário':'comentários'}</span></button>}</div>
         </article>)}
+        {commands.filter(c=>c.status!=='sent').map(c=><div key={c.id} className={`outbound-command ${c.status==='unknown'?'is-uncertain':''}`} data-command-id={c.id}>
+          <p className="message-body">{c.text}</p><p className="command-state" role="status">{{queued:'Aguardando envio',sending:'Enviando…',failed:'Falhou',unknown:'Resultado incerto: pode ter sido enviada. Não reenviamos automaticamente.',cancelled:'Cancelada',sent:'Enviada'}[c.status]}</p>
+          {c.lastError&&c.status!=='unknown'&&<p className="composer-error">{sendErrors[c.lastError]??'Não foi possível concluir o envio.'}</p>}
+          {c.status==='queued'&&<button className="secondary" onClick={async()=>{try{await request(`/accounts/${account}/send-commands/${c.id}/cancel`,{});void refresh();}catch{setError('O envio já pode ter começado. Atualize o estado.');}}}>Cancelar envio</button>}
+          {c.status==='unknown'&&<button className="secondary" disabled={!online} onClick={async()=>{try{await request(`/accounts/${account}/send-commands/${c.id}/reconcile`,{});setNotice('Verificação solicitada. Confira o histórico; não houve reenvio.');void refresh();}catch{setError('Não foi possível verificar o resultado.');}}}>Verificar resultado</button>}
+          {['failed','cancelled','unknown'].includes(c.status)&&<button className="secondary" onClick={()=>{if(c.status==='unknown'&&!window.confirm('Esta mensagem pode já ter sido enviada. Preparar outro envio pode causar duplicação. Deseja continuar?'))return;setDrafts(old=>({...old,[selected.id]:{text:c.text,reply:c.replyTo?messages.find(m=>m.id===c.replyTo)??{id:c.replyTo,direction:null,type:'text',contentState:'unavailable',body:'Mensagem citada fora desta página. Será verificada antes do envio.'}:null}}));}}>Preparar novo envio</button>}
+        </div>)}
       </div>{newMessages&&<button className="new-messages" onClick={()=>{pane.current?.scrollTo({top:pane.current.scrollHeight,behavior:'smooth'});setNewMessages(false);}}>Novas mensagens ↓</button>}
-      <p className="read-only-note">Consulta de histórico · envio de mensagens ainda indisponível.</p>
+      <Composer key={selected.id} account={account} conversation={selected.id} enabled={sendCapabilities.text&&connectionStatus==='connected'} online={online} draft={drafts[selected.id]??{text:'',reply:null}} onDraft={draft=>{const id=selected.id;setDrafts(old=>({...old,[id]:draft}));}} onAccepted={()=>{nearBottom.current=true;void refresh();}}/>
     </>:<div className="choose-conversation"><span className="brand">m<span>z</span></span><h2>Suas conversas, no seu ritmo.</h2><p>Escolha uma conversa para consultar o histórico.</p></div>}</section>
     {error&&<p className="error inbox-feedback" role="alert">{error}</p>}{notice&&<p className="notice inbox-feedback" role="status">{notice}</p>}
     {reactionMessage&&messages.find(m=>m.id===reactionMessage)&&<ReactionDetails message={messages.find(m=>m.id===reactionMessage)!} onClose={()=>setReactionMessage(null)}/>}
     {commentMessage&&messages.find(m=>m.id===commentMessage)&&<CommentDetails message={messages.find(m=>m.id===commentMessage)!} onClose={()=>setCommentMessage(null)} onSeen={markCommentsSeen}/>}
+    {newConversation&&<NewConversation account={account} capabilities={sendCapabilities} onClose={()=>setNewConversation(false)} onOpen={c=>{setConversations(old=>old.some(o=>o.id===c.id)?old:[c,...old]);setSelected(c);setNewConversation(false);}}/>}
   </section>;
 }

@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { loginSchema, registerSchema, type PublicAccount } from '@myzap/contracts';
 import { ZodError } from 'zod';
-import { AuthService } from './auth.js';
+import { AuthService,tokenHash } from './auth.js';
 import { DomainError, type Account } from './domain.js';
 import { ROOT, type Config } from './config.js';
 import { isReady, type Connection } from './persistence/database.js';
@@ -14,10 +14,11 @@ import { persistence } from './persistence/repositories.js';
 import { registerIntegration, sendIntegrationError } from './integration/routes.js';
 import { IntegrationError, type Gateway } from './integration/model.js';
 import type { ReceiptGateway } from './pwa/receipts.js';
+import type {TextGateway} from './outbound/gateway.js';
 
 export function buildApp(config: Config, connection: Connection, options: {
   clock?: () => Date; logger?: boolean; logStream?: { write(message: string): void }; serveStatic?: boolean;
-  gateway?:Gateway; autoWorker?:boolean;receiptGateway?:ReceiptGateway;
+  gateway?:Gateway; autoWorker?:boolean;receiptGateway?:ReceiptGateway;textGateway?:TextGateway;
 } = {}) {
   const clock = options.clock ?? (() => new Date());
   const loggerOptions = { redact: ['req.headers.cookie', 'req.headers.authorization', 'req.headers["x-api-key"]', 'res.headers["set-cookie"]', 'password', 'token'] };
@@ -101,6 +102,7 @@ export function buildApp(config: Config, connection: Connection, options: {
   });
   app.post('/api/auth/logout', async (req, reply) => {
     await auth.logout(req.cookies[cookieName]);
+    if(req.cookies[cookieName])await integration.outbound.store.cancelSession(tokenHash(req.cookies[cookieName]),clock().toISOString());
     return reply.clearCookie(cookieName, cookieOptions).code(204).send();
   });
   app.get('/api/auth/me', async (req, reply) => {
@@ -128,6 +130,6 @@ export function buildApp(config: Config, connection: Connection, options: {
     }
     return reply.code(404).send({ error: 'Não encontrado.' });
   });
-  const integration=registerIntegration(app,config,connection,req=>auth.identify(req.cookies[cookieName]),{clock,gateway:options.gateway,autoWorker:options.autoWorker,receiptGateway:options.receiptGateway});
+  const integration=registerIntegration(app,config,connection,req=>auth.identify(req.cookies[cookieName]),{clock,gateway:options.gateway,autoWorker:options.autoWorker,receiptGateway:options.receiptGateway,textGateway:options.textGateway,sessionHash:req=>tokenHash(req.cookies[cookieName]??'')});
   return { app, auth, store, integration };
 }

@@ -20,6 +20,7 @@ const shape = z.object({
   WAHA_ENABLED:z.enum(['true','false']).default('false'), WAHA_PROVISIONING_ENABLED:z.enum(['true','false']).default('false'),
   WAHA_PAIRING_CODE_ENABLED:z.enum(['true','false']).default('false'),
   WAHA_RECEIPTS_ENABLED:z.enum(['true','false']).default('false'),
+  WAHA_SEND_ENABLED:z.enum(['true','false']).default('false'),
   WAHA_PROVIDER_ID:z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/).default('primary'),
   WAHA_BASE_URL:z.string().default(''), WAHA_API_KEY:z.string().default(''),
   WAHA_WEBHOOK_HMAC_MASTER_KEY:z.string().default(''), WAHA_WEBHOOK_PUBLIC_BASE_URL:z.string().default(''),
@@ -33,7 +34,7 @@ export interface Config {
   origin: string; databasePath: string; sessionHours: number; inviteHours: number;
   authRateLimit: number; authRateWindowSeconds: number;
   scheduler:{enabled:boolean;intervalSeconds:number};
-  integration:{enabled:boolean;provisioning:boolean;pairingCodeEnabled:boolean;receiptsEnabled?:boolean;providerId:string;baseUrl:string;apiKey:string;masterKey:string;webhookBaseUrl:string;mediaDirectory:string;mediaMaxBytes:number;cacheMaxBytes:number;cacheTtlHours:number};
+  integration:{enabled:boolean;provisioning:boolean;pairingCodeEnabled:boolean;receiptsEnabled?:boolean;sendEnabled?:boolean;providerId:string;baseUrl:string;apiKey:string;masterKey:string;webhookBaseUrl:string;mediaDirectory:string;mediaMaxBytes:number;cacheMaxBytes:number;cacheTtlHours:number};
 }
 export function loadConfig(overrides: Record<string, string | undefined> = {}, readEnvFile = true): Config {
   let local: Record<string, string> = {};
@@ -47,6 +48,7 @@ export function loadConfig(overrides: Record<string, string | undefined> = {}, r
   const validHttpsOrigin=(s:string)=>{try{const u=new URL(s);return u.origin===s&&u.protocol==='https:'&&!u.username&&!u.password;}catch{return false;}};
   const invalid:string[]=[];
   if(v.WAHA_PROVISIONING_ENABLED==='true'&&v.WAHA_ENABLED!=='true')invalid.push('WAHA_ENABLED');
+  if(v.WAHA_SEND_ENABLED==='true'&&v.WAHA_ENABLED!=='true')invalid.push('WAHA_ENABLED');
   if(v.WAHA_ENABLED==='true'){
     if(!validHttpsOrigin(v.WAHA_BASE_URL))invalid.push('WAHA_BASE_URL');
     if(!v.WAHA_API_KEY.trim())invalid.push('WAHA_API_KEY');
@@ -65,6 +67,6 @@ export function loadConfig(overrides: Record<string, string | undefined> = {}, r
     sessionHours: v.SESSION_TTL_HOURS, inviteHours: v.INVITE_TTL_HOURS,
     authRateLimit: v.AUTH_RATE_LIMIT, authRateWindowSeconds: v.AUTH_RATE_WINDOW_SECONDS,
     scheduler:{enabled:v.SYNC_SCHEDULER_ENABLED==='true',intervalSeconds:v.SYNC_SCHEDULER_INTERVAL_SECONDS},
-    integration:{enabled:v.WAHA_ENABLED==='true',provisioning:v.WAHA_PROVISIONING_ENABLED==='true',pairingCodeEnabled:v.WAHA_PAIRING_CODE_ENABLED==='true',receiptsEnabled:v.WAHA_RECEIPTS_ENABLED==='true',providerId:v.WAHA_PROVIDER_ID,baseUrl:v.WAHA_BASE_URL,apiKey:v.WAHA_API_KEY,masterKey:v.WAHA_WEBHOOK_HMAC_MASTER_KEY,webhookBaseUrl:v.WAHA_WEBHOOK_PUBLIC_BASE_URL,
+    integration:{enabled:v.WAHA_ENABLED==='true',provisioning:v.WAHA_PROVISIONING_ENABLED==='true',pairingCodeEnabled:v.WAHA_PAIRING_CODE_ENABLED==='true',receiptsEnabled:v.WAHA_RECEIPTS_ENABLED==='true',sendEnabled:v.WAHA_SEND_ENABLED==='true',providerId:v.WAHA_PROVIDER_ID,baseUrl:v.WAHA_BASE_URL,apiKey:v.WAHA_API_KEY,masterKey:v.WAHA_WEBHOOK_HMAC_MASTER_KEY,webhookBaseUrl:v.WAHA_WEBHOOK_PUBLIC_BASE_URL,
       mediaDirectory:resolve(ROOT,v.MEDIA_DIRECTORY),mediaMaxBytes:v.MEDIA_MAX_BYTES,cacheMaxBytes:v.MEDIA_CACHE_MAX_BYTES,cacheTtlHours:v.MEDIA_CACHE_TTL_HOURS} };
 }

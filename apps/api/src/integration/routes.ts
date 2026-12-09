@@ -15,12 +15,14 @@ import { registerPwa } from '../pwa/routes.js';
 import {reactionSummaries} from './reactions.js';
 import {commentSummaries} from './comments.js';
 import type { ReceiptGateway } from '../pwa/receipts.js';
+import {registerOutbound} from '../outbound/routes.js';
+import type {TextGateway} from '../outbound/gateway.js';
 
 const statuses:Record<string,number>={INVALID_REQUEST:400,INVALID_CURSOR:400,INVALID_EVENT:400,EVENT_CONFLICT:400,INVALID_SIGNATURE:401,AUTH_REQUIRED:401,RESOURCE_NOT_FOUND:404,
   CONNECTION_NOT_READY:409,UNMANAGED_ACCOUNT:409,CHALLENGE_NOT_READY:409,SESSION_CONFLICT:409,MEDIA_NOT_READY:409,MEDIA_REVOKED:410,
   CAPABILITY_UNSUPPORTED:422,ADDITIONAL_AUTH_REQUIRED:422,MEDIA_UNSUPPORTED:422,MEDIA_TOO_LARGE:413,RATE_LIMITED:429,
   PROVIDER_UNAVAILABLE:502,PROVIDER_UNAUTHORIZED:502,PROVIDER_RESPONSE_INVALID:502,PROVIDER_TIMEOUT:504,MEDIA_UNAVAILABLE:502,MEDIA_CACHE_FULL:503,RECEIPT_CONSENT_REQUIRED:409,
-  INTEGRATION_DISABLED:503,PROVISIONING_DISABLED:503,DATABASE_UNAVAILABLE:503};
+  INTEGRATION_DISABLED:503,PROVISIONING_DISABLED:503,DATABASE_UNAVAILABLE:503,SEND_KEY_CONFLICT:409,SEND_ALREADY_STARTED:409,QUOTE_UNAVAILABLE:409,PHONE_NOT_REGISTERED:422,SEND_REJECTED:422,SEND_RESULT_UNKNOWN:409};
 export function sendIntegrationError(error:IntegrationError,reply:FastifyReply){
   if(error.retryAfterSeconds)reply.header('Retry-After',error.retryAfterSeconds);
   return reply.code(statuses[error.code]??500).send({error:error.code==='AUTH_REQUIRED'?'Autenticação necessária.':error.code==='RESOURCE_NOT_FOUND'?'Recurso não encontrado.':'Não foi possível concluir a operação.',code:error.code});
@@ -31,10 +33,11 @@ const pairing=z.object({phoneNumber:z.string().regex(/^\+[1-9][0-9]{7,14}$/)}).s
 interface Params {accountId:string;conversationId:string;mediaId:string}
 const displayName=(c:{name:string|null;kind:string;externalId:string})=>c.name??(c.externalId.endsWith('@c.us')?'Contato '+c.externalId.slice(0,-5):(c.kind==='group'?'Grupo':'Contato')+' · '+c.externalId.split('@')[0].slice(-6));
 
-export function registerIntegration(app:FastifyInstance,config:Config,connection:Connection,identity:(req:FastifyRequest)=>Promise<{id:string}|undefined>,options:{gateway?:Gateway;clock?:()=>Date;autoWorker?:boolean;receiptGateway?:ReceiptGateway}={}){
+export function registerIntegration(app:FastifyInstance,config:Config,connection:Connection,identity:(req:FastifyRequest)=>Promise<{id:string}|undefined>,options:{gateway?:Gateway;clock?:()=>Date;autoWorker?:boolean;receiptGateway?:ReceiptGateway;textGateway?:TextGateway;sessionHash?:(req:FastifyRequest)=>string}={}){
   const clock=options.clock??(()=>new Date());const gateway=options.gateway??new WahaGateway(config.integration);
   const service=new ConnectionService(integrationStore(connection.db),config.integration,gateway,clock);
   const pwa=registerPwa(app,connection,config,service,identity,clock,options.receiptGateway);
+  const outbound=registerOutbound(app,connection,service,identity,options.sessionHash??(()=>''),clock,options.textGateway);
   const scheduler=new SyncScheduler(service,config.scheduler,summary=>app.log.info(summary,'sync scheduler round'));
   const media=new MediaService(service.store,gateway,config.integration,clock);service.onRevoked=id=>media.invalidate(id);
   const limits=new Map<string,{n:number;until:number}>();
@@ -95,5 +98,5 @@ export function registerIntegration(app:FastifyInstance,config:Config,connection
   let maintenance:ReturnType<typeof setInterval>|undefined;
   app.addHook('onReady',async()=>{if(options.autoWorker!==false){service.start();scheduler.start();maintenance=setInterval(()=>{void media.cleanup().catch(()=>{});},60000);maintenance.unref();}});
   app.addHook('onClose',async()=>{clearInterval(maintenance);const stopped=scheduler.stop();media.stop();await Promise.all([service.stop(),stopped]);});
-  return {service,media,gateway,scheduler,pwa};
+  return {service,media,gateway,scheduler,pwa,outbound};
 }

@@ -5,7 +5,7 @@ export const loginSchema = z.object({ email: emailSchema, password: passwordSche
 export const registerSchema = z.object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/), password: passwordSchema }).strict();
 export interface PublicUser { id: string; email: string }
 export interface PublicAccount { id: string; providerId: string; createdAt: string }
-export const integrationCodes = ['INVALID_REQUEST','INVALID_CURSOR','INVALID_EVENT','EVENT_CONFLICT','INVALID_SIGNATURE','AUTH_REQUIRED','RESOURCE_NOT_FOUND','CONNECTION_NOT_READY','UNMANAGED_ACCOUNT','CHALLENGE_NOT_READY','SESSION_CONFLICT','MEDIA_NOT_READY','MEDIA_REVOKED','CAPABILITY_UNSUPPORTED','ADDITIONAL_AUTH_REQUIRED','MEDIA_UNSUPPORTED','MEDIA_TOO_LARGE','RATE_LIMITED','PROVIDER_UNAVAILABLE','PROVIDER_UNAUTHORIZED','PROVIDER_RESPONSE_INVALID','PROVIDER_TIMEOUT','MEDIA_UNAVAILABLE','MEDIA_CACHE_FULL','INTEGRATION_DISABLED','PROVISIONING_DISABLED','DATABASE_UNAVAILABLE'] as const;
+export const integrationCodes = ['INVALID_REQUEST','INVALID_CURSOR','INVALID_EVENT','EVENT_CONFLICT','INVALID_SIGNATURE','AUTH_REQUIRED','RESOURCE_NOT_FOUND','CONNECTION_NOT_READY','UNMANAGED_ACCOUNT','CHALLENGE_NOT_READY','SESSION_CONFLICT','MEDIA_NOT_READY','MEDIA_REVOKED','CAPABILITY_UNSUPPORTED','ADDITIONAL_AUTH_REQUIRED','MEDIA_UNSUPPORTED','MEDIA_TOO_LARGE','RATE_LIMITED','PROVIDER_UNAVAILABLE','PROVIDER_UNAUTHORIZED','PROVIDER_RESPONSE_INVALID','PROVIDER_TIMEOUT','MEDIA_UNAVAILABLE','MEDIA_CACHE_FULL','INTEGRATION_DISABLED','PROVISIONING_DISABLED','DATABASE_UNAVAILABLE','SEND_KEY_CONFLICT','SEND_ALREADY_STARTED','QUOTE_UNAVAILABLE','PHONE_NOT_REGISTERED','SEND_REJECTED','SEND_RESULT_UNKNOWN'] as const;
 export type IntegrationCode=typeof integrationCodes[number];
 export interface ApiError { error: string; code?:IntegrationCode }
 export interface ConnectionInfo {
@@ -26,3 +26,10 @@ export const preferencesSchema=z.object({sendReadReceipts:z.boolean(),sendPlayed
 export const receiptSchema=messageIdsSchema.extend({requestKey:z.string().uuid(),type:z.enum(['read','played']),reason:z.enum(['explicit','visible','playback']),preferenceRevision:z.number().int().nonnegative()}).strict();
 export type ReceiptRequest=z.infer<typeof receiptSchema>;
 export interface ReceiptCommand {id:string;status:string;lastError:string|null}
+
+export const sendTextSchema=z.object({requestKey:z.string().uuid(),text:z.string().min(1).max(4000).refine(v=>v.trim().length>0),replyTo:z.string().uuid().nullable().default(null)}).strict();
+export type SendTextRequest=z.infer<typeof sendTextSchema>;
+export const newConversationSchema=z.object({phoneNumber:z.string().max(40).transform(v=>v.replace(/[\s().-]/g,'')).pipe(z.string().regex(/^\+[1-9][0-9]{7,14}$/))}).strict();
+export type SendStatus='queued'|'sending'|'sent'|'failed'|'unknown'|'cancelled';
+export interface SendCommand {id:string;requestKey:string;conversationId:string;text:string;replyTo:string|null;status:SendStatus;lastError:string|null;messageId:string|null;createdAt:string}
+export interface SendCapabilities {text:boolean;newConversation:boolean;maxTextLength:number}

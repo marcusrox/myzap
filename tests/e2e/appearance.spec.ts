@@ -31,7 +31,7 @@ test('compact inbox and per-user appearance persist across reload and login', as
   await page.getByRole('button', { name: /Grupo sintético/ }).click();
   await expect(page.getByText('Texto sintético no grupo', { exact: true })).toBeVisible();
   const messages = await page.locator('.messages').boundingBox();
-  expect(messages!.height).toBeGreaterThan(600);
+  expect(messages!.height).toBeGreaterThan(450);
   await page.screenshot({ path: 'test-results/appearance-chat-dark.png' });
   await page.getByRole('button', { name: 'Voltar', exact: true }).click();
   await page.setViewportSize({ width: 1280, height: 900 });

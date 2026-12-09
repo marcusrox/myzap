@@ -1,7 +1,8 @@
 # MyZap — arquitetura e decisões técnicas
 
 Revisado em 2026-12-09. Requisitos: [PRD](PRD.md). Execução: [plano](IMPLEMENTATION.md).
-Detalhamento em revisão da próxima etapa: [envio e notificações](ETAPA_5.md).
+Detalhamento aprovado da próxima etapa: [envio e notificações](ETAPA_5.md).
+Texto/respostas/nova conversa: [contratos da etapa 5A](ETAPA_5A_CONTRATOS.md).
 
 ## Decisão principal
 
@@ -247,13 +248,20 @@ automaticamente no cache offline. Limpar estado local ao sair ou trocar usuário
 Push vem de tarefa persistida após a mensagem, com chave de deduplicação por mensagem
 e inscrição. Não notificar histórico importado ou mensagens enviadas pelo próprio usuário.
 Remover inscrições inválidas e suprimir avisos obsoletos quando possível. Preferência
-aprovada em 09/12/2026: nome e prévia da mensagem. Alternativa discreta proposta.
+aprovada em 09/12/2026: nome e prévia da mensagem, com alternativa discreta também aprovada.
 ETAPA_5.md propõe push com IDs opacos e obtenção autenticada da prévia pelo service
 worker, ainda sujeito a validação nos aparelhos. Permissões, Foco e restrições do
 sistema podem atrasar/suprimir entrega.
 
 Envios têm ID de comando local e estado explícito. Em timeout após possível envio,
 reconciliar antes de tentar novamente; não pressupor idempotência no endpoint do provedor.
+Na etapa 5A, `OutboundService` e `OutboundStore` persistem comandos e jobs na mesma
+transação; o início remoto é durável, e recuperação de lease não refaz a tentativa.
+`WahaTextGateway` separa envio de texto e consulta de número dos gateways de leitura,
+provisionamento e recibos. A capacidade possui flag própria desligada por padrão.
+Resposta/webhook/sync convergem por identidade externa e aliases comprovados.
+O compositor conserva rascunhos em memória; apenas a chave opaca de aceitação
+pendente fica em sessionStorage, removida na confirmação/logout.
 Logs com IDs internos, sem texto de mensagens, chaves, cookies ou URLs de webhook com segredos.
 
 ## Pendências técnicas conhecidas

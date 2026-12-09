@@ -26,6 +26,7 @@ export interface IntegrationStore {
   pendingConversationNames(account:string,limit:number,before:string):Promise<Conversation[]>;
   markConversationNameChecked(account:string,id:string,now:string):Promise<void>;
   putConversation(c:Conversation):Promise<Conversation>; pageConversations(account:string,limit:number,after?:[string,string]):Promise<Conversation[]>;
+  openConversation(account:string,id:string):Promise<void>;
   message(account:string,conversation:string,alias:string):Promise<Message|undefined>; messageById(account:string,id:string):Promise<Message|undefined>;
   putMessage(m:Message,aliases:string[]):Promise<void>; pageMessages(account:string,conversation:string,limit:number,after?:[string,string]):Promise<Message[]>;
   reactionMessages(account:string,conversation:string):Promise<Message[]>;
@@ -90,7 +91,9 @@ export function integrationStore(db:Kysely<Database>):IntegrationStore {
     async claim(now,controls){return db.transaction().execute(async tx=>{
       let q=tx.selectFrom('jobs').selectAll().where(eb=>eb.or([eb.and([eb('status','=','pending'),eb('available_at','<=',now)]),eb.and([eb('status','=','running'),eb('lease_expires_at','<=',now)])]));
       if(!controls)q=q.where('type','!=','connection');
-      const candidate=await q.orderBy(eb=>eb.case().when('type','=','event').then(0).when('type','=','connection').then(1).when('type','=','verify-session').then(2).else(3).end()).orderBy('created_at').orderBy('id').executeTakeFirst();if(!candidate)return;
+      // A deferred job must yield to already-ready work, including an earlier send
+      // created in the same millisecond. Otherwise UUID ordering can starve that send.
+      const candidate=await q.orderBy(eb=>eb.case().when('type','=','event').then(0).when('type','=','connection').then(1).when('type','=','verify-session').then(2).else(3).end()).orderBy('available_at').orderBy('created_at').orderBy('id').executeTakeFirst();if(!candidate)return;
       const r=await tx.updateTable('jobs').set({status:'running',attempts:candidate.attempts+1,lease_token:randomUUID(),lease_expires_at:new Date(Date.parse(now)+60000).toISOString(),updated_at:now})
         .where('id','=',candidate.id).where(eb=>eb.or([eb('status','=','pending'),eb.and([eb('status','=','running'),eb('lease_expires_at','<=',now)])])).returningAll().executeTakeFirst();
       return r&&camel<Job>(r);
@@ -140,16 +143,18 @@ export function integrationStore(db:Kysely<Database>):IntegrationStore {
       await db.insertInto('conversations').values({id:c.id,account_id:c.accountId,external_id:c.externalId,kind:c.kind,name:c.name,name_rank:rank,activity_at:c.activityAt,created_at:c.createdAt}).execute();
       await db.insertInto('conversation_aliases').values({account_id:c.accountId,external_id:c.externalId,conversation_id:c.id}).execute();return c;
     },
+    async openConversation(a,id){await db.updateTable('conversations').set({manually_opened:1}).where('account_id','=',a).where('id','=',id).execute();},
     async pageConversations(a,limit,after){
       // Status-only placeholders remain stored, but cannot create a visible chat
       // or change its position. Include messages held by proven merged aliases.
-      let q=db.with('visible_activity',qb=>qb.selectFrom('messages as m')
+      let q=db.with('activity_inputs',qb=>qb.selectFrom('messages as m')
         .innerJoin('conversations as member','member.id','m.conversation_id')
         .select(sql<string>`coalesce(member.merged_into,member.id)`.as('conversation_id'))
-        .select(eb=>eb.fn.max('m.sent_at').as('latest_at'))
+        .select('m.sent_at as latest_at')
         .where('m.account_id','=',a).where('member.account_id','=',a)
         .where('m.sent_at','is not',null).where('m.content_state','!=','pending')
-        .groupBy(sql`coalesce(member.merged_into,member.id)`))
+        .unionAll(qb.selectFrom('conversations as opened').select(sql<string>`coalesce(opened.merged_into,opened.id)`.as('conversation_id')).select('opened.activity_at as latest_at').where('opened.account_id','=',a).where('opened.manually_opened','=',1)))
+        .with('visible_activity',qb=>qb.selectFrom('activity_inputs').select('conversation_id').select(eb=>eb.fn.max('latest_at').as('latest_at')).groupBy('conversation_id'))
         .selectFrom('conversations as c').innerJoin('visible_activity as activity','activity.conversation_id','c.id')
         .select(['c.id','c.account_id','c.external_id','c.kind','c.name','c.created_at','c.merged_into','c.name_rank','c.name_checked_at'])
         .select(sql<string>`activity.latest_at`.as('activity_at'))
