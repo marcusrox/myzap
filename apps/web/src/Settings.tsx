@@ -11,8 +11,8 @@ export function readTheme(userId?: string): Theme {
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 
-export function Settings({ email, theme, onTheme, onClose, children }: {
-  email: string; theme: Theme; onTheme: (theme: Theme) => void; onClose: () => void; children: ReactNode;
+export function Settings({ email, theme, onTheme, onClose, children, receipts }: {
+  email: string; theme: Theme; onTheme: (theme: Theme) => void; onClose: () => void; children: ReactNode; receipts?: ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -22,7 +22,7 @@ export function Settings({ email, theme, onTheme, onClose, children }: {
     return () => element.close();
   }, []);
   return <dialog ref={dialog} className="reaction-dialog settings-dialog" aria-labelledby="settings-title" onClose={onClose}>
-    <div className="reaction-dialog-heading"><h2 id="settings-title" tabIndex={-1}><Icon name="sliders"/>Ajustes</h2><button className="settings-close" onClick={() => dialog.current?.close()} aria-label="Fechar ajustes"><Icon name="close"/></button></div>
+    <div className="reaction-dialog-heading"><h2 id="settings-title" tabIndex={-1}><Icon name="sliders"/>Configurações</h2><button className="settings-close" onClick={() => dialog.current?.close()} aria-label="Fechar configurações"><Icon name="close"/></button></div>
     <div className="settings-body">
       <section><h3>Aparência</h3><p className="hint">Escolha o tema do MyZap neste navegador.</p>
         <fieldset className="theme-picker"><legend className="sr-only">Tema da interface</legend>
@@ -30,6 +30,7 @@ export function Settings({ email, theme, onTheme, onClose, children }: {
           <label><input type="radio" name="theme" value="dark" checked={theme === 'dark'} onChange={() => onTheme('dark')}/><Icon name="moon"/>Escuro</label>
         </fieldset>
       </section>
+      {receipts}
       <section><h3 className="settings-section-title"><Icon name="user"/>Sua conta</h3><p className="identity">{email}</p>{children}</section>
       <section><h3 className="settings-section-title"><Icon name="download"/>Instalar o MyZap</h3><p className="hint">No iPhone: Compartilhar → Adicionar à Tela de Início. No Android: use a opção Instalar do navegador.</p></section>
     </div>

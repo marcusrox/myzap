@@ -60,9 +60,9 @@ test('loads only a thumbnail in chat and opens the original in an accessible zoo
   await page.locator('.image-message:not(.quoted-image)').getByRole('button', { name: 'Tentar novamente' }).click();
   await expect.poll(() => thumbnail.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBe(560);
   await page.getByRole('button', { name: 'Opções da conversa', exact: true }).click();
-  await page.getByRole('button', { name: 'Ajustes', exact: true }).click();
+  await page.getByRole('button', { name: 'Configurações', exact: true }).click();
   await page.getByRole('radio', { name: 'Escuro', exact: true }).check();
-  await page.getByRole('button', { name: 'Fechar ajustes' }).click();
+  await page.getByRole('button', { name: 'Fechar configurações' }).click();
   await page.screenshot({ path: 'test-results/image-thumbnail-dark.png' });
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.getByRole('button', { name: 'Ampliar imagem' }).click();

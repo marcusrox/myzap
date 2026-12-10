@@ -16,13 +16,13 @@ test('compact inbox and per-user appearance persist across reload and login', as
   expect((await firstChat.boundingBox())!.height).toBeLessThanOrEqual(72);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: 'test-results/appearance-mobile-light.png' });
-  await page.getByRole('button', { name: 'Ajustes', exact: true }).click();
-  const settings = page.getByRole('dialog', { name: 'Ajustes', exact: true });
+  await page.getByRole('button', { name: 'Configurações', exact: true }).click();
+  const settings = page.getByRole('dialog', { name: 'Configurações', exact: true });
   await settings.getByRole('radio', { name: 'Escuro', exact: true }).check();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.screenshot({ path: 'test-results/appearance-settings-dark.png' });
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('button', { name: 'Ajustes', exact: true })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Configurações', exact: true })).toBeFocused();
   await page.reload();
   await expect(firstChat).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
@@ -41,9 +41,9 @@ test('compact inbox and per-user appearance persist across reload and login', as
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await login();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await page.getByRole('button', { name: 'Ajustes', exact: true }).click();
+  await page.getByRole('button', { name: 'Configurações', exact: true }).click();
   await settings.getByRole('radio', { name: 'Claro', exact: true }).check();
-  await page.getByRole('button', { name: 'Fechar ajustes' }).click();
+  await page.getByRole('button', { name: 'Fechar configurações' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await page.screenshot({ path: 'test-results/appearance-desktop-light.png' });
   await page.reload();
@@ -52,9 +52,9 @@ test('compact inbox and per-user appearance persist across reload and login', as
   for (const width of [320, 760, 800]) {
     await page.setViewportSize({ width, height: 640 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await page.getByRole('button', { name: 'Ajustes', exact: true }).click();
+    await page.getByRole('button', { name: 'Configurações', exact: true }).click();
     await expect(settings.getByRole('radio', { name: 'Escuro', exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Fechar ajustes' }).click();
+    await page.getByRole('button', { name: 'Fechar configurações' }).click();
   }
   // Exercise the footer when another conversation page is available.
   await page.route(/\/api\/accounts\/[^/]+\/conversations(?:\?.*)?$/, async route => {
@@ -78,9 +78,9 @@ test('compact inbox and per-user appearance persist across reload and login', as
   expect(syncBox.x + syncBox.width).toBeLessThanOrEqual(320);
   await page.screenshot({ path: 'test-results/appearance-footer-small-light.png' });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole('button', { name: 'Ajustes', exact: true }).click();
+  await page.getByRole('button', { name: 'Configurações', exact: true }).click();
   await settings.getByRole('radio', { name: 'Escuro', exact: true }).check();
-  await page.getByRole('button', { name: 'Fechar ajustes' }).click();
+  await page.getByRole('button', { name: 'Fechar configurações' }).click();
   await page.screenshot({ path: 'test-results/appearance-footer-dark.png' });
   await page.getByRole('navigation', { name: 'Lista de conversas' }).evaluate(el => { el.scrollTop = el.scrollHeight; });
   await expect(page.locator('.conversation-pagination')).toHaveCount(0);

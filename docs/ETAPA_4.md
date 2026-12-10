@@ -12,7 +12,7 @@ Referências: [PRD](PRD.md), [arquitetura](ARCHITECTURE.md),
 - Interface compacta no celular, ícones compartilhados e barra única para paginação
   de conversas e atualização do histórico. Efeitos de hover das conversas restritos
   a dispositivos com mouse, evitando seleção visual presa após toque.
-- Ajustes em dialog com conexão do WhatsApp e temas claro/escuro salvos por usuário
+- Configurações em dialog com conexão do WhatsApp e temas claro/escuro salvos por usuário
   no navegador. Fechar por Escape devolve o foco ao botão de abertura.
 - Prévias autenticadas de imagens em JPEG de até 560 px, com carregamento sob demanda,
   cache, limites de tamanho e proteção de acesso/revogação. O original só é solicitado

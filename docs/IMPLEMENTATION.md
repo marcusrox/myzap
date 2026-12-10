@@ -209,6 +209,18 @@ de mensagem durante paginação. Captura móvel de recuperação inspecionada; a
 JS/CSS e service worker do piloto público conferidos contra o build local.
 Homologação física de envio/recibos permanece pendente.
 
+Em 10/12/2026, o painel e o botão Preferências foram removidos da lista. Suas
+opções de confirmação de visualizações e reprodução passaram para Configurações
+(antigo Ajustes), junto de aparência, conta/conexão e instalação. O mesmo fluxo de
+salvamento mantém a revisão de preferências, o consentimento de reprodução e a
+proteção das mensagens já abertas. Falhas são exibidas dentro de Configurações;
+controles ficam indisponíveis sem rede ou sem suporte a recibos.
+Verificação: lint, tipos e build web aprovados; 20 E2E existentes e um novo cenário
+de configurações aprovados. Cobertura inclui persistência após recarga, falha e
+recuperação do salvamento, recusa/aceite do aviso de áudio e estado offline.
+Capturas móveis nos temas claro/escuro inspecionadas. Testes físicos de envio e
+recibos continuam pendentes.
+
 - Web Push por dispositivo, preferências e limpeza de inscrições inválidas.
 - Texto, respostas citadas, nova conversa por número, imagens/documentos e gravação de áudio.
 - Estados de envio, reconciliação de resultado ambíguo e prevenção de cliques duplicados.

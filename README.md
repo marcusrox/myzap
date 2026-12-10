@@ -73,11 +73,13 @@ incerto exige verificar o histórico; não há reenvio automático. Preparar nov
 tentativa ainda exige tocar em Enviar e avisa do risco de duplicação quando aplicável.
 Anexos, gravação de voz e notificações continuam nas próximas entregas da etapa 5.
 
-## Aparência e ajustes
+## Aparência e configurações
 
 A interface mantém o topo e a lista de conversas compactos no celular. O botão
-**Ajustes** reúne a conexão do WhatsApp, a aparência e as instruções de instalação.
-As preferências de recibos continuam no botão **Preferências** das conversas.
+**Configurações** reúne aparência, confirmações de leitura/reprodução, conexão do
+WhatsApp e instruções de instalação. A lista de conversas não tem mais um painel
+ou botão separado de Preferências. Alterações de recibos mantêm a autorização
+explícita para reprodução e não confirmam retroativamente mensagens já abertas.
 
 Dentro da conversa, mensagens antigas são carregadas automaticamente ao se
 aproximar do topo, mantendo a mensagem em leitura na mesma posição. A conversa
@@ -96,7 +98,7 @@ a escolha do usuário fica disponível para o próximo login.
 
 Na conversa, a apresentação compacta reúne horário e ícones de entrega junto ao
 texto, aproxima mensagens consecutivas do mesmo remetente e separa os dias com
-marcadores discretos. No celular, um único cabeçalho mostra a conversa; **Ajustes**,
+marcadores discretos. No celular, um único cabeçalho mostra a conversa; **Configurações**,
 **Sair** e a ação explícita de leitura ficam no menu **Opções da conversa** (⋮).
 O ícone de resposta fica ao lado do balão, visível ao toque e ao passar o mouse
 no computador. O campo **Mensagem** cresce conforme a digitação, com envio por ícone.

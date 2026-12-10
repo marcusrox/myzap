@@ -1,4 +1,4 @@
-import { Fragment,useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment,useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { ConversationItem, ConversationPage, MessageItem, MessagePage, ReceiptCommand, ReceiptRequest, UserPreferences,SendCommand,SendCapabilities } from '@myzap/contracts';
 import { api } from './api.js';
 import { Icon, avatarStyle } from './Icon.js';
@@ -24,7 +24,7 @@ function ConversationMenu({canRead,onRead,onSettings,onLogout}:{canRead:boolean;
   const [open,setOpen]=useState(false),root=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null),id=useId();
   useEffect(()=>{if(!open)return;const outside=(event:PointerEvent)=>{if(!root.current?.contains(event.target as Node))setOpen(false);};const escape=(event:KeyboardEvent)=>{if(event.key==='Escape'){event.preventDefault();setOpen(false);trigger.current?.focus();}};document.addEventListener('pointerdown',outside);document.addEventListener('keydown',escape);return()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape);};},[open]);
   const act=(action:()=>void)=>{setOpen(false);trigger.current?.focus();action();};
-  return <div ref={root} className="chat-options"><button ref={trigger} className="chat-icon-button" aria-label="Opções da conversa" aria-expanded={open} aria-controls={id} onClick={()=>setOpen(!open)}><Icon name="options"/></button>{open&&<div id={id} className="chat-options-menu" role="group" aria-label="Ações da conversa">{onSettings&&<button onClick={()=>act(onSettings)}><Icon name="settings"/>Ajustes</button>}<button disabled={!canRead} onClick={()=>act(onRead)}><Icon name="checks"/>Marcar exibidas como lidas</button>{onLogout&&<button onClick={()=>act(onLogout)}><Icon name="logout"/>Sair</button>}</div>}</div>;
+  return <div ref={root} className="chat-options"><button ref={trigger} className="chat-icon-button" aria-label="Opções da conversa" aria-expanded={open} aria-controls={id} onClick={()=>setOpen(!open)}><Icon name="options"/></button>{open&&<div id={id} className="chat-options-menu" role="group" aria-label="Ações da conversa">{onSettings&&<button onClick={()=>act(onSettings)}><Icon name="settings"/>Configurações</button>}<button disabled={!canRead} onClick={()=>act(onRead)}><Icon name="checks"/>Marcar exibidas como lidas</button>{onLogout&&<button onClick={()=>act(onLogout)}><Icon name="logout"/>Sair</button>}</div>}</div>;
 }
 
 function MessageQuote({message,messages,account}:{message:MessageItem;messages:MessageItem[];account:string}){
@@ -83,7 +83,7 @@ function AudioMessage({message,account,onPlayed,playbackConsent}:{message:Messag
   </div>;
 }
 
-export function Inbox({account,onConversationChange,onOpenSettings,onLogout}:{account:string;onConversationChange?:(open:boolean)=>void;onOpenSettings?:()=>void;onLogout?:()=>void}){
+export function Inbox({account,onConversationChange,onOpenSettings,onLogout,renderSettings}:{account:string;onConversationChange?:(open:boolean)=>void;onOpenSettings?:()=>void;onLogout?:()=>void;renderSettings?:(receipts:ReactNode)=>ReactNode}){
   const [sendCapabilities,setSendCapabilities]=useState<SendCapabilities>({text:false,newConversation:false,maxTextLength:4000});
   const [commands,setCommands]=useState<SendCommand[]>([]),[drafts,setDrafts]=useState<Record<string,Draft>>({}),[newConversation,setNewConversation]=useState(false);
   const [conversations,setConversations]=useState<ConversationItem[]>([]),[conversationCursor,setConversationCursor]=useState<string|null>(null);
@@ -95,7 +95,7 @@ export function Inbox({account,onConversationChange,onOpenSettings,onLogout}:{ac
   const [loadingOlder,setLoadingOlder]=useState(false),[olderError,setOlderError]=useState(false);
   const messageStart=useRef<HTMLDivElement>(null),messageCursorRef=useRef<string|null>(null),olderFailed=useRef(false),messageGeneration=useRef(0),historyRequest=useRef<AbortController|null>(null);
   useEffect(()=>{onConversationChange?.(!!selected);},[selected?.id,onConversationChange]);
-  const [preferences,setPreferences]=useState<UserPreferences|null>(null),[settings,setSettings]=useState(false);
+  const [preferences,setPreferences]=useState<UserPreferences|null>(null),[preferenceError,setPreferenceError]=useState('');
   const [reactionMessage,setReactionMessage]=useState<string|null>(null);
   const [commentMessage,setCommentMessage]=useState<string|null>(null);
   const [error,setError]=useState(''),[notice,setNotice]=useState(''),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
@@ -236,18 +236,20 @@ export function Inbox({account,onConversationChange,onOpenSettings,onLogout}:{ac
   async function togglePreference(key:'sendReadReceipts'|'sendPlayedReceipts'){
     if(!preferences||busy)return;
     if(key==='sendPlayedReceipts'&&!preferences.sendPlayedReceipts&&!window.confirm('Confirmar reprodução também confirma a leitura daquele áudio. Deseja ativar?'))return;
-    setBusy(true);suppressAutomatic.current=new Set(messages.map(m=>m.id));
+    setBusy(true);setPreferenceError('');suppressAutomatic.current=new Set(messages.map(m=>m.id));
     try{const next=await request<UserPreferences>('/preferences',{sendReadReceipts:preferences.sendReadReceipts,sendPlayedReceipts:preferences.sendPlayedReceipts,[key]:!preferences[key]});setPreferences(next);prefs.current=next;if(next.sendPlayedReceipts)for(const audio of document.querySelectorAll('audio'))if(!audio.paused){const id=audio.closest<HTMLElement>('[data-message-id]')?.dataset.messageId;if(id)played.current.add(id+':'+next.revision);}}
-    catch{setError('Não foi possível salvar a preferência.');}finally{setBusy(false);}
+    catch{setPreferenceError('Não foi possível salvar a preferência. Tente novamente.');}finally{setBusy(false);}
   }
   return <section className={`inbox ${selected?'has-selection':''}`} aria-label="Conversas">
-    <aside className="conversation-list"><div className="inbox-heading"><h2><Icon name="chat"/>Conversas</h2><div className="inbox-heading-actions"><button className="secondary" aria-label="Nova conversa" title="Nova conversa" disabled={!online||!sendCapabilities.newConversation||connectionStatus!=='connected'} onClick={()=>setNewConversation(true)}><Icon name="more"/></button><button className="secondary" aria-expanded={settings} onClick={()=>setSettings(!settings)}><Icon name="sliders"/>Preferências</button></div></div>
+    {renderSettings?.(<section className="receipt-settings" aria-labelledby="receipt-settings-title"><h3 id="receipt-settings-title" className="settings-section-title"><Icon name="checks"/>Confirmações no WhatsApp</h3><p>Abrir conversas e ouvir áudios não envia confirmações por padrão.</p>
+      <label><input type="checkbox" checked={preferences?.sendReadReceipts??false} disabled={!preferences?.receiptsAvailable||busy||!online} onChange={()=>void togglePreference('sendReadReceipts')}/>Confirmar novas visualizações</label>
+      <label><input type="checkbox" checked={preferences?.sendPlayedReceipts??false} disabled={!preferences?.receiptsAvailable||busy||!online} onChange={()=>void togglePreference('sendPlayedReceipts')}/>Confirmar reprodução e leitura daquele áudio</label>
+      {!preferences?.receiptsAvailable&&<p>O envio de confirmações ainda não está disponível.</p>}
+      {!online&&<p>Conecte-se à internet para alterar as confirmações.</p>}
+      {preferenceError&&<p className="error" role="alert">{preferenceError}</p>}
+    </section>)}
+    <aside className="conversation-list"><div className="inbox-heading"><h2><Icon name="chat"/>Conversas</h2><div className="inbox-heading-actions"><button className="secondary" aria-label="Nova conversa" title="Nova conversa" disabled={!online||!sendCapabilities.newConversation||connectionStatus!=='connected'} onClick={()=>setNewConversation(true)}><Icon name="more"/></button></div></div>
       <p className={`connection-state ${online&&connectionStatus==='connected'?'is-online':'needs-attention'}`} role="status"><span className="status-dot" aria-hidden="true"/>{!online?'Sem conexão com a rede':connectionStatus==='connected'?stream:connectionStatus==='unavailable'?'WhatsApp indisponível · histórico local':'Verifique o vínculo do WhatsApp'} · Histórico parcial{syncStatus==='failed'?' · Falha na sincronização':''}</p>
-      {settings&&<div className="preferences"><h3>Confirmações no WhatsApp</h3><p>Abrir conversas e ouvir áudios não envia confirmações por padrão.</p>
-        <label><input type="checkbox" checked={preferences?.sendReadReceipts??false} disabled={!preferences?.receiptsAvailable||busy} onChange={()=>void togglePreference('sendReadReceipts')}/>Confirmar novas visualizações</label>
-        <label><input type="checkbox" checked={preferences?.sendPlayedReceipts??false} disabled={!preferences?.receiptsAvailable||busy} onChange={()=>void togglePreference('sendPlayedReceipts')}/>Confirmar reprodução e leitura daquele áudio</label>
-        {!preferences?.receiptsAvailable&&<p>O envio de confirmações ainda não está disponível.</p>}
-        <p>Para instalar: no iPhone, Compartilhar → Adicionar à Tela de Início. No Android, use a opção Instalar do navegador.</p></div>}
       {loading&&<p role="status">Carregando conversas…</p>}
       {!loading&&!conversations.length&&<p className="inbox-empty">Nenhuma conversa no histórico local.</p>}
       <nav ref={conversationList} aria-label="Lista de conversas" aria-busy={loadingMore}>{conversations.map(c=><button ref={selected?.id===c.id?conversationButton:undefined} key={c.id} data-conversation-id={c.id} className={`conversation ${selected?.id===c.id?'active':''}`} onClick={()=>setSelected(c)} aria-current={selected?.id===c.id?'page':undefined}>

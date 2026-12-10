@@ -16,9 +16,9 @@ test('invitation, registration, login, empty account list and logout on mobile',
   await page.getByLabel('Senha', { exact: true }).fill('my browser password 123');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Suas conversas começam aqui' })).toBeVisible();
-  await page.getByRole('button', { name: 'Ajustes', exact: true }).click();
+  await page.getByRole('button', { name: 'Configurações', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Nenhuma conta vinculada' })).toBeVisible();
-  await page.getByRole('button', { name: 'Fechar ajustes' }).click();
+  await page.getByRole('button', { name: 'Fechar configurações' }).click();
   await page.screenshot({ path: 'test-results/stage1-mobile.png', fullPage: true });
   await page.reload(); await expect(page.getByRole('heading', { name: 'Suas conversas começam aqui' })).toBeVisible();
   await page.getByRole('button', { name: 'Sair', exact: true }).click();

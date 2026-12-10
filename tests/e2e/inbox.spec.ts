@@ -66,17 +66,19 @@ test('mobile inbox paginates, plays private audio without receipts and clears it
 test('playback opt-in warns about reading and sends only the selected audio command',async({page})=>{
   await page.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());
   await page.goto('/');await page.getByLabel('Email',{exact:true}).fill('inbox@example.test');await page.getByLabel('Senha',{exact:true}).fill('synthetic inbox password');await page.getByRole('button',{name:'Entrar',exact:true}).click();
-  await page.getByRole('button',{name:'Preferências',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Preferências',exact:true})).toHaveCount(0);
+  await page.getByRole('button',{name:'Configurações',exact:true}).click();
   const read=page.getByRole('checkbox',{name:'Confirmar novas visualizações'}),played=page.getByRole('checkbox',{name:'Confirmar reprodução e leitura daquele áudio'});
   await expect(read).not.toBeChecked();await expect(played).not.toBeChecked();
   page.once('dialog',async dialog=>{expect(dialog.message()).toContain('também confirma a leitura');await dialog.accept();});await played.click();
   await expect(played).toBeChecked();await expect(read).not.toBeChecked();
+  await page.getByRole('button',{name:'Fechar configurações'}).click();
   await page.getByRole('button',{name:/Conversa sintética/}).click();
   const command=page.waitForRequest(r=>r.method()==='POST'&&r.url().endsWith('/receipts'));
   const audio=page.getByLabel('Áudio recebido');await audio.scrollIntoViewIfNeeded();await audio.evaluate(async el=>{await(el as HTMLAudioElement).play();});
   const payload=(await command).postDataJSON();expect(payload.type).toBe('played');expect(payload.reason).toBe('playback');expect(payload.messageIds).toHaveLength(1);
   await expect(page.getByRole('status').filter({hasText:'Confirmação enviada.'})).toBeVisible();
-  await page.getByRole('button',{name:'Voltar',exact:true}).click();await played.click();await expect(played).not.toBeChecked();
+  await page.getByRole('button',{name:'Voltar',exact:true}).click();await page.getByRole('button',{name:'Configurações',exact:true}).click();await expect(played).toBeChecked();await played.click();await expect(played).not.toBeChecked();
 });
 
 test('PWA caches its public shell and never private API responses',async({page})=>{

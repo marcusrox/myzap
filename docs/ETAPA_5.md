@@ -199,7 +199,7 @@ Regras obrigatórias:
 
 ### Ativação e apresentação
 
-- Seção Notificações em Ajustes: suporte, estado da permissão, Ativar neste aparelho,
+- Seção Notificações em Configurações: suporte, estado da permissão, Ativar neste aparelho,
   desativar e enviar notificação de teste explicitamente identificada.
 - Inscrição por instalação/navegador, com proprietário e sessão autenticada definidos
   pelo servidor. Não confundir inscrição com preferência de tema ou recibos.
