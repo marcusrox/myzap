@@ -79,6 +79,18 @@ A interface mantém o topo e a lista de conversas compactos no celular. O botão
 **Ajustes** reúne a conexão do WhatsApp, a aparência e as instruções de instalação.
 As preferências de recibos continuam no botão **Preferências** das conversas.
 
+A lista busca a próxima página automaticamente quando a rolagem se aproxima do
+fim, com um indicador discreto durante a busca. Conversas repetidas são ignoradas
+e a posição visível é preservada durante as atualizações. Em caso de falha, a
+lista permanece disponível e oferece **Tentar novamente**, sem repetir buscas
+automaticamente. O botão **Atualizar histórico** continua separado dessa paginação.
+
+A lista busca a próxima página automaticamente quando a rolagem se aproxima do
+fim, com um indicador discreto durante a busca. Conversas repetidas são ignoradas
+e a posição visível é preservada durante as atualizações. Em caso de falha, a
+lista permanece disponível e oferece **Tentar novamente**, sem repetir buscas
+automaticamente. O botão **Atualizar histórico** continua separado dessa paginação.
+
 Os temas **Claro** e **Escuro** são salvos por usuário neste navegador. Sem escolha
 salva, a interface usa o tema do sistema ao entrar. Ao sair, volta ao tema do sistema;
 a escolha do usuário fica disponível para o próximo login.

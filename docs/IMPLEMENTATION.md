@@ -187,6 +187,22 @@ e compositor expansível. Lint, tipos, build web e 13 E2E aprovados; aparência
 inspecionada nos dois temas e disponibilizada no piloto. Usuário manteve os testes
 físicos de envio/recibos pendentes para priorizar esse ajuste visual.
 
+Em 10/12/2026, a lista passou a carregar páginas automaticamente perto do fim da
+rolagem, substituindo o botão Mais conversas e preservando Atualizar histórico.
+Paginação e revalidação SSE são serializadas; deduplicação, preservação da posição,
+indicador de carregamento, timeout e recuperação explícita de falhas incluídos.
+Testes físicos de envio/recibos permanecem pendentes.
+Verificação desta alteração: lint, tipos, build web e 16 E2E aprovados. Novos
+cenários cobrem 90 conversas em páginas, deduplicação e fim da lista, falha com
+nova tentativa explícita/offline, Atualizar histórico independente e revalidação
+concorrente preservando a conversa visível e as páginas já carregadas.
+
+Em 10/12/2026, a lista passou a carregar páginas automaticamente perto do fim da
+rolagem, substituindo o botão Mais conversas e preservando Atualizar histórico.
+Paginação e revalidação SSE são serializadas; deduplicação, preservação da posição,
+indicador de carregamento, timeout e recuperação explícita de falhas incluídos.
+Testes físicos de envio/recibos permanecem pendentes.
+
 - Web Push por dispositivo, preferências e limpeza de inscrições inválidas.
 - Texto, respostas citadas, nova conversa por número, imagens/documentos e gravação de áudio.
 - Estados de envio, reconciliação de resultado ambíguo e prevenção de cliques duplicados.

@@ -68,12 +68,13 @@ test('compact inbox and per-user appearance persist across reload and login', as
   });
   await page.setViewportSize({ width: 320, height: 640 });
   await page.reload();
-  const more = page.getByRole('button', { name: 'Mais conversas', exact: true });
+  const caption = page.locator('.history-caption');
   const sync = page.getByRole('button', { name: 'Atualizar histórico', exact: true });
-  await expect(more).toBeVisible();
-  const moreBox = (await more.boundingBox())!, syncBox = (await sync.boundingBox())!;
-  expect(Math.abs(moreBox.y - syncBox.y)).toBeLessThan(2);
-  expect(moreBox.x + moreBox.width).toBeLessThan(syncBox.x);
+  await expect(page.getByRole('button', { name: 'Mais conversas', exact: true })).toHaveCount(0);
+  await expect(caption).toBeVisible();
+  const captionBox = (await caption.boundingBox())!, syncBox = (await sync.boundingBox())!;
+  expect(Math.abs(captionBox.y + captionBox.height / 2 - syncBox.y - syncBox.height / 2)).toBeLessThan(2);
+  expect(captionBox.x + captionBox.width).toBeLessThan(syncBox.x);
   expect(syncBox.x + syncBox.width).toBeLessThanOrEqual(320);
   await page.screenshot({ path: 'test-results/appearance-footer-small-light.png' });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -81,7 +82,7 @@ test('compact inbox and per-user appearance persist across reload and login', as
   await settings.getByRole('radio', { name: 'Escuro', exact: true }).check();
   await page.getByRole('button', { name: 'Fechar ajustes' }).click();
   await page.screenshot({ path: 'test-results/appearance-footer-dark.png' });
-  await more.click();
-  await expect(more).toHaveCount(0);
+  await page.getByRole('navigation', { name: 'Lista de conversas' }).evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await expect(page.locator('.conversation-pagination')).toHaveCount(0);
   await expect(sync).toBeVisible();
 });

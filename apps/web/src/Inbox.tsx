@@ -7,6 +7,7 @@ import {Composer,NewConversation,sendErrors,type Draft} from './Composer.js';
 
 const time=(value:string|null)=>value?new Intl.DateTimeFormat('pt-BR',{hour:'2-digit',minute:'2-digit'}).format(new Date(value)):'';
 const title=(c:ConversationItem)=>c.name||c.displayName||(c.kind==='group'?'Grupo sem nome':'Conversa sem nome');
+const appendConversations=(current:ConversationItem[],incoming:ConversationItem[])=>{const ids=new Set(current.map(c=>c.id));return [...current,...incoming.filter(c=>{if(ids.has(c.id))return false;ids.add(c.id);return true;})];};
 const commandLabels:Record<string,string>={pending:'Confirmação pendente…',done:'Confirmação enviada.',failed:'Não foi possível enviar a confirmação.',cancelled:'Confirmação cancelada pela preferência atual.',unknown:'Resultado da confirmação desconhecido. Não reenviamos automaticamente.'};
 const day=(value:string|null)=>value?new Date(value).toLocaleDateString('pt-BR'):null;
 const dateLabel=(value:string)=>{const date=new Date(value),today=new Date(),yesterday=new Date();yesterday.setDate(today.getDate()-1);return day(value)===day(today.toISOString())?'Hoje':day(value)===day(yesterday.toISOString())?'Ontem':new Intl.DateTimeFormat('pt-BR',{day:'numeric',month:'long',...(date.getFullYear()!==today.getFullYear()?{year:'numeric'}:{})}).format(date);};
@@ -84,6 +85,10 @@ export function Inbox({account,onConversationChange,onOpenSettings,onLogout}:{ac
   const [sendCapabilities,setSendCapabilities]=useState<SendCapabilities>({text:false,newConversation:false,maxTextLength:4000});
   const [commands,setCommands]=useState<SendCommand[]>([]),[drafts,setDrafts]=useState<Record<string,Draft>>({}),[newConversation,setNewConversation]=useState(false);
   const [conversations,setConversations]=useState<ConversationItem[]>([]),[conversationCursor,setConversationCursor]=useState<string|null>(null);
+  const [loadingMore,setLoadingMore]=useState(false),[moreError,setMoreError]=useState(false),[refreshingList,setRefreshingList]=useState(false);
+  const conversationList=useRef<HTMLElement>(null),conversationEnd=useRef<HTMLDivElement>(null),cursorRef=useRef<string|null>(null);
+  const listAnchor=useRef<{id:string;offset:number;scrollTop:number}|null>(null);
+  const moreFailed=useRef(false);
   const [selected,setSelected]=useState<ConversationItem|null>(null),[messages,setMessages]=useState<MessageItem[]>([]),[messageCursor,setMessageCursor]=useState<string|null>(null);
   useEffect(()=>{onConversationChange?.(!!selected);},[selected?.id,onConversationChange]);
   const [preferences,setPreferences]=useState<UserPreferences|null>(null),[settings,setSettings]=useState(false);
@@ -101,15 +106,18 @@ export function Inbox({account,onConversationChange,onOpenSettings,onLogout}:{ac
   const request=useCallback(<T,>(path:string,body?:unknown)=>api<T>(path,body,controller.current.signal),[]);
   const refresh=useCallback(async()=>{
     if(refreshing.current){refreshAgain.current=true;return;}
-    refreshing.current=true;
+    refreshing.current=true;setRefreshingList(true);
     try {
       do {
         refreshAgain.current=false;const current=selection.current;
         const [page,p,connection,capabilities]=await Promise.all([request<ConversationPage>(`/accounts/${account}/conversations`),request<UserPreferences>('/preferences'),request<{status:string|null;lastError:string|null}>(`/accounts/${account}/overview`),request<SendCapabilities>(`/accounts/${account}/send-capabilities`)]);
         setSendCapabilities(capabilities);
-        const fresh=[...page.items];let listCursor=page.nextCursor;const wantedConversations=Math.max(30,currentConversations.current.length);
-        while(listCursor&&fresh.length<wantedConversations){const older:ConversationPage=await request<ConversationPage>(`/accounts/${account}/conversations?cursor=${encodeURIComponent(listCursor)}`);fresh.push(...older.items);listCursor=older.nextCursor;}
-        setConversations(fresh);setConversationCursor(listCursor);setPreferences(old=>!old||p.revision>=old.revision?p:old);setSyncStatus(page.syncStatus);setConnectionStatus(connection.lastError?'unavailable':connection.status??'');
+        let fresh=appendConversations([],page.items),listCursor=page.nextCursor;const wantedConversations=Math.max(30,currentConversations.current.length),visited=new Set<string>();
+        while(listCursor&&fresh.length<wantedConversations){if(visited.has(listCursor))throw new Error('Não foi possível atualizar as conversas.');visited.add(listCursor);const older:ConversationPage=await request<ConversationPage>(`/accounts/${account}/conversations?cursor=${encodeURIComponent(listCursor)}`);fresh=appendConversations(fresh,older.items);listCursor=older.nextCursor;}
+        const nav=conversationList.current;listAnchor.current=null;
+        if(nav&&nav.clientHeight>0&&nav.scrollTop>0){const top=nav.getBoundingClientRect().top,first=[...nav.querySelectorAll<HTMLElement>('[data-conversation-id]')].find(el=>el.getBoundingClientRect().bottom>top);if(first)listAnchor.current={id:first.dataset.conversationId!,offset:first.getBoundingClientRect().top-top,scrollTop:nav.scrollTop};}
+        currentConversations.current=fresh;cursorRef.current=listCursor;
+        setConversations(fresh);setConversationCursor(listCursor);if(!listCursor){moreFailed.current=false;setMoreError(false);}setPreferences(old=>!old||p.revision>=old.revision?p:old);setSyncStatus(page.syncStatus);setConnectionStatus(connection.lastError?'unavailable':connection.status??'');
         if(current){
           const outgoing=await request<{items:SendCommand[]}>(`/accounts/${account}/conversations/${current.id}/send-commands`);
           const wanted=Math.max(30,currentMessages.current.length);let cursor:string|null=null;const all:MessageItem[]=[];let nextConversation:MessagePage["conversation"];
@@ -123,7 +131,7 @@ export function Inbox({account,onConversationChange,onOpenSettings,onLogout}:{ac
         setError('');
       }while(refreshAgain.current&&!controller.current.signal.aborted);
     }catch(e){if(!controller.current.signal.aborted)setError(e instanceof Error?e.message:'Não foi possível atualizar.');}
-    finally{refreshing.current=false;if(!controller.current.signal.aborted)setLoading(false);}
+    finally{refreshing.current=false;if(!controller.current.signal.aborted){setLoading(false);setRefreshingList(false);}}
   },[account,request]);
   useEffect(()=>{
     controller.current=new AbortController();let source:EventSource|undefined;
@@ -147,6 +155,7 @@ export function Inbox({account,onConversationChange,onOpenSettings,onLogout}:{ac
   useEffect(()=>{if(!selected)return;setDrafts(old=>{const d=old[selected.id],latest=d?.reply?messages.find(m=>m.id===d.reply?.id):undefined;if(!d?.reply||!latest||latest.contentState===d.reply.contentState&&latest.body===d.reply.body)return old;return {...old,[selected.id]:{...d,reply:latest}};});},[messages,selected?.id]);
   const markCommentsSeen=useCallback(async(ids:string[])=>{const c=selection.current;if(c)await request(`/accounts/${account}/conversations/${c.id}/local-read`,{messageIds:ids});},[account,request]);
   useLayoutEffect(()=>{const el=pane.current;if(!el)return;if(anchor.current!==null){el.scrollTop+=el.scrollHeight-anchor.current;anchor.current=null;}else if(initialScroll.current||nearBottom.current){el.scrollTop=el.scrollHeight;initialScroll.current=false;}},[messages,commands]);
+  useLayoutEffect(()=>{const saved=listAnchor.current,nav=conversationList.current;listAnchor.current=null;if(!saved||!nav||!nav.clientHeight)return;const target=[...nav.querySelectorAll<HTMLElement>('[data-conversation-id]')].find(el=>el.dataset.conversationId===saved.id);if(target)nav.scrollTop+=target.getBoundingClientRect().top-nav.getBoundingClientRect().top-saved.offset;else nav.scrollTop=saved.scrollTop;},[conversations]);
 
   const receipt=useCallback(async(ids:string[],type:'read'|'played',reason:ReceiptRequest['reason'])=>{
     const c=selection.current,p=prefs.current;if(!c||!p?.receiptsAvailable||!ids.length)return;
@@ -180,7 +189,26 @@ export function Inbox({account,onConversationChange,onOpenSettings,onLogout}:{ac
     try{const page=await request<MessagePage>(`/accounts/${account}/conversations/${id}/messages?cursor=${encodeURIComponent(messageCursor)}`);if(selection.current?.id!==id)return;anchor.current=pane.current?.scrollHeight??null;setMessages(old=>{const ids=new Set(old.map(m=>m.id));return [...page.items.reverse().filter(m=>!ids.has(m.id)),...old];});setMessageCursor(page.nextCursor);}
     catch{setError('Não foi possível carregar mensagens anteriores.');}finally{setBusy(false);}
   }
-  async function moreConversations(){if(!conversationCursor||busy)return;setBusy(true);try{const p=await request<ConversationPage>(`/accounts/${account}/conversations?cursor=${encodeURIComponent(conversationCursor)}`);setConversations(old=>[...old,...p.items.filter(c=>!old.some(o=>o.id===c.id))]);setConversationCursor(p.nextCursor);}catch{setError('Não foi possível carregar conversas.');}finally{setBusy(false);}}
+  const moreConversations=useCallback(async(retry=false)=>{
+    const cursor=cursorRef.current;
+    if(!cursor||refreshing.current||moreFailed.current&&!retry||!navigator.onLine||document.hidden||!conversationList.current?.clientHeight)return;
+    // Paging and SSE revalidation share a lock, so neither can overwrite a newer list.
+    refreshing.current=true;moreFailed.current=false;setLoadingMore(true);setMoreError(false);
+    const pageController=new AbortController(),parentSignal=controller.current.signal,onAbort=()=>pageController.abort();
+    parentSignal.addEventListener('abort',onAbort,{once:true});const timeout=setTimeout(onAbort,15000);
+    try{
+      const p=await api<ConversationPage>(`/accounts/${account}/conversations?cursor=${encodeURIComponent(cursor)}`,undefined,pageController.signal);
+      if(p.nextCursor===cursor||!p.items.length&&p.nextCursor)throw new Error('Invalid conversation page');
+      const merged=appendConversations(currentConversations.current,p.items);currentConversations.current=merged;cursorRef.current=p.nextCursor;
+      setConversations(merged);setConversationCursor(p.nextCursor);
+    }catch{if(!controller.current.signal.aborted){moreFailed.current=true;setMoreError(true);}}
+    finally{clearTimeout(timeout);parentSignal.removeEventListener('abort',onAbort);refreshing.current=false;if(!controller.current.signal.aborted){setLoadingMore(false);if(refreshAgain.current)void refresh();}}
+  },[account,refresh]);
+  useEffect(()=>{
+    const root=conversationList.current,end=conversationEnd.current;
+    if(!root||!end||!conversationCursor||loading||loadingMore||refreshingList||moreError||!online)return;
+    const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting))void moreConversations();},{root,rootMargin:'0px 0px 180px 0px',threshold:0});observer.observe(end);return()=>observer.disconnect();
+  },[conversationCursor,loading,loadingMore,refreshingList,moreError,online,selected?.id,moreConversations]);
   async function togglePreference(key:'sendReadReceipts'|'sendPlayedReceipts'){
     if(!preferences||busy)return;
     if(key==='sendPlayedReceipts'&&!preferences.sendPlayedReceipts&&!window.confirm('Confirmar reprodução também confirma a leitura daquele áudio. Deseja ativar?'))return;
@@ -198,11 +226,13 @@ export function Inbox({account,onConversationChange,onOpenSettings,onLogout}:{ac
         <p>Para instalar: no iPhone, Compartilhar → Adicionar à Tela de Início. No Android, use a opção Instalar do navegador.</p></div>}
       {loading&&<p role="status">Carregando conversas…</p>}
       {!loading&&!conversations.length&&<p className="inbox-empty">Nenhuma conversa no histórico local.</p>}
-      <nav aria-label="Lista de conversas">{conversations.map(c=><button ref={selected?.id===c.id?conversationButton:undefined} key={c.id} className={`conversation ${selected?.id===c.id?'active':''}`} onClick={()=>setSelected(c)} aria-current={selected?.id===c.id?'page':undefined}>
+      <nav ref={conversationList} aria-label="Lista de conversas" aria-busy={loadingMore}>{conversations.map(c=><button ref={selected?.id===c.id?conversationButton:undefined} key={c.id} data-conversation-id={c.id} className={`conversation ${selected?.id===c.id?'active':''}`} onClick={()=>setSelected(c)} aria-current={selected?.id===c.id?'page':undefined}>
         <span className="avatar" style={avatarStyle(c.id)} aria-hidden="true">{c.kind==='group'?<Icon name="group"/>:title(c).slice(0,1)}</span><span className="conversation-copy"><strong>{title(c)}</strong><small>{c.kind==='group'?'Grupo · ':''}{c.preview??'Sem mensagens'}</small></span><span className="conversation-meta"><time>{time(c.activityAt)}</time>{c.unreadCount>0&&<b aria-label={`${c.unreadCount} não lidas`}>{c.unreadCount}</b>}</span>
-      </button>)}</nav>
+      </button>)}{conversationCursor&&<div ref={conversationEnd} className="conversation-pagination">
+        {loadingMore?<p role="status"><Icon name="refresh" className="is-spinning"/>Carregando mais conversas…</p>:moreError?<><p role="alert">Não foi possível carregar mais conversas.</p><button className="secondary" disabled={!online||refreshingList} onClick={()=>void moreConversations(true)}>Tentar novamente</button></>:!online?<p>Conecte-se à internet para carregar mais.</p>:null}
+      </div>}</nav>
       <div className="inbox-actions" role="group" aria-label="Ações do histórico">
-        {conversationCursor?<button className="more-conversations" disabled={busy} onClick={()=>void moreConversations()}><Icon name="more"/>Mais conversas</button>:<span className="history-caption"><Icon name="clock"/>Histórico local</span>}
+        <span className="history-caption"><Icon name="clock"/>Histórico local</span>
         <button className="sync-history" aria-label={syncStatus==='pending'?'Atualizar histórico · sincronizando':'Atualizar histórico'} disabled={busy||!online||syncStatus==='pending'} onClick={async()=>{setBusy(true);try{await request(`/accounts/${account}/sync`,{});setNotice('Sincronização solicitada.');void refresh();}catch{setError('Não foi possível sincronizar.');}finally{setBusy(false);}}}><Icon name="refresh" className={syncStatus==='pending'?'is-spinning':''}/><span>{syncStatus==='pending'?'Sincronizando':'Atualizar'}</span></button>
       </div>
     </aside>
