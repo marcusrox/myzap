@@ -8,6 +8,8 @@ import {Composer,NewConversation,sendErrors,type Draft} from './Composer.js';
 const time=(value:string|null)=>value?new Intl.DateTimeFormat('pt-BR',{hour:'2-digit',minute:'2-digit'}).format(new Date(value)):'';
 const title=(c:ConversationItem)=>c.name||c.displayName||(c.kind==='group'?'Grupo sem nome':'Conversa sem nome');
 const appendConversations=(current:ConversationItem[],incoming:ConversationItem[])=>{const ids=new Set(current.map(c=>c.id));return [...current,...incoming.filter(c=>{if(ids.has(c.id))return false;ids.add(c.id);return true;})];};
+type MessageAnchor={id:string;offset:number;scrollTop:number;scrollHeight:number};
+const captureMessageAnchor=(root:HTMLDivElement|null):MessageAnchor|null=>{if(!root)return null;const top=root.getBoundingClientRect().top,first=[...root.querySelectorAll<HTMLElement>('[data-message-id]')].find(el=>el.getBoundingClientRect().bottom>top);return first?{id:first.dataset.messageId!,offset:first.getBoundingClientRect().top-top,scrollTop:root.scrollTop,scrollHeight:root.scrollHeight}:null;};
 const commandLabels:Record<string,string>={pending:'Confirmação pendente…',done:'Confirmação enviada.',failed:'Não foi possível enviar a confirmação.',cancelled:'Confirmação cancelada pela preferência atual.',unknown:'Resultado da confirmação desconhecido. Não reenviamos automaticamente.'};
 const day=(value:string|null)=>value?new Date(value).toLocaleDateString('pt-BR'):null;
 const dateLabel=(value:string)=>{const date=new Date(value),today=new Date(),yesterday=new Date();yesterday.setDate(today.getDate()-1);return day(value)===day(today.toISOString())?'Hoje':day(value)===day(yesterday.toISOString())?'Ontem':new Intl.DateTimeFormat('pt-BR',{day:'numeric',month:'long',...(date.getFullYear()!==today.getFullYear()?{year:'numeric'}:{})}).format(date);};
@@ -90,6 +92,8 @@ export function Inbox({account,onConversationChange,onOpenSettings,onLogout}:{ac
   const listAnchor=useRef<{id:string;offset:number;scrollTop:number}|null>(null);
   const moreFailed=useRef(false);
   const [selected,setSelected]=useState<ConversationItem|null>(null),[messages,setMessages]=useState<MessageItem[]>([]),[messageCursor,setMessageCursor]=useState<string|null>(null);
+  const [loadingOlder,setLoadingOlder]=useState(false),[olderError,setOlderError]=useState(false);
+  const messageStart=useRef<HTMLDivElement>(null),messageCursorRef=useRef<string|null>(null),olderFailed=useRef(false),messageGeneration=useRef(0),historyRequest=useRef<AbortController|null>(null);
   useEffect(()=>{onConversationChange?.(!!selected);},[selected?.id,onConversationChange]);
   const [preferences,setPreferences]=useState<UserPreferences|null>(null),[settings,setSettings]=useState(false);
   const [reactionMessage,setReactionMessage]=useState<string|null>(null);
@@ -99,7 +103,7 @@ export function Inbox({account,onConversationChange,onOpenSettings,onLogout}:{ac
   const currentConversations=useRef(conversations);currentConversations.current=conversations;
   const pane=useRef<HTMLDivElement>(null),selection=useRef(selected),currentMessages=useRef(messages),prefs=useRef(preferences);
   selection.current=selected;currentMessages.current=messages;prefs.current=preferences;
-  const controller=useRef(new AbortController()),refreshing=useRef(false),refreshAgain=useRef(false),nearBottom=useRef(true),anchor=useRef<number|null>(null),initialScroll=useRef(true);
+  const controller=useRef(new AbortController()),refreshing=useRef(false),refreshAgain=useRef(false),nearBottom=useRef(true),anchor=useRef<MessageAnchor|null>(null),initialScroll=useRef(true);
   const visible=useRef(new Set<string>()),marked=useRef(new Set<string>()),suppressAutomatic=useRef(new Set<string>()),played=useRef(new Set<string>());
   const queued=useRef(new Set<string>()),markTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
   const conversationButton=useRef<HTMLButtonElement>(null);
@@ -120,12 +124,15 @@ export function Inbox({account,onConversationChange,onOpenSettings,onLogout}:{ac
         setConversations(fresh);setConversationCursor(listCursor);if(!listCursor){moreFailed.current=false;setMoreError(false);}setPreferences(old=>!old||p.revision>=old.revision?p:old);setSyncStatus(page.syncStatus);setConnectionStatus(connection.lastError?'unavailable':connection.status??'');
         if(current){
           const outgoing=await request<{items:SendCommand[]}>(`/accounts/${account}/conversations/${current.id}/send-commands`);
-          const wanted=Math.max(30,currentMessages.current.length);let cursor:string|null=null;const all:MessageItem[]=[];let nextConversation:MessagePage["conversation"];
-          do{const next:MessagePage=await request<MessagePage>(`/accounts/${account}/conversations/${current.id}/messages${cursor?'?cursor='+encodeURIComponent(cursor):''}`);all.push(...next.items);nextConversation=next.conversation;cursor=next.nextCursor;}while(cursor&&all.length<wanted);
+          const wanted=Math.max(30,currentMessages.current.length),oldest=currentMessages.current[0],seen=new Set<string>(),visited=new Set<string>();let cursor:string|null=null;const all:MessageItem[]=[];let nextConversation:MessagePage["conversation"];
+          let coversOldest=!oldest?.sentAt;
+          do{if(cursor){if(visited.has(cursor))throw new Error('Não foi possível atualizar as mensagens.');visited.add(cursor);}const next:MessagePage=await request<MessagePage>(`/accounts/${account}/conversations/${current.id}/messages${cursor?'?cursor='+encodeURIComponent(cursor):''}`);for(const m of next.items)if(!seen.has(m.id)){seen.add(m.id);all.push(m);}nextConversation=next.conversation;cursor=next.nextCursor;const last=all.at(-1);coversOldest=!oldest?.sentAt||!!(last&&last.sentAt&&(last.sentAt<oldest.sentAt||last.sentAt===oldest.sentAt&&last.id<=oldest.id));}while(cursor&&(all.length<wanted||!coversOldest)&&selection.current?.id===current.id);
           if(selection.current?.id===current.id){
             setCommands(outgoing.items.reverse());
             if(!nearBottom.current&&all.some(m=>!currentMessages.current.some(old=>old.id===m.id)))setNewMessages(true);
-            setMessages(all.reverse());setMessageCursor(cursor);if(nextConversation){setSelected(old=>old?{...old,...nextConversation}:old);}
+            if(!initialScroll.current&&!nearBottom.current)anchor.current=captureMessageAnchor(pane.current);
+            const ordered=all.reverse();currentMessages.current=ordered;messageCursorRef.current=cursor;
+            setMessages(ordered);setMessageCursor(cursor);if(!cursor){olderFailed.current=false;setOlderError(false);}if(nextConversation){setSelected(old=>old?{...old,...nextConversation}:old);}
           }
         }
         setError('');
@@ -149,12 +156,12 @@ export function Inbox({account,onConversationChange,onOpenSettings,onLogout}:{ac
     connect();void refresh();
     return()=>{controller.current.abort();source?.close();clearInterval(fallback);clearTimeout(markTimer.current);document.removeEventListener('visibilitychange',visibility);window.removeEventListener('online',network);window.removeEventListener('offline',network);};
   },[account,refresh,request]);
-  useEffect(()=>{initialScroll.current=true;nearBottom.current=true;visible.current.clear();marked.current.clear();queued.current.clear();clearTimeout(markTimer.current);setMessages([]);setCommands([]);setMessageCursor(null);setReactionMessage(null);setCommentMessage(null);setNewMessages(false);setNotice('');void refresh();},[selected?.id,refresh]);
+  useEffect(()=>{messageGeneration.current++;historyRequest.current?.abort();initialScroll.current=true;nearBottom.current=true;anchor.current=null;currentMessages.current=[];messageCursorRef.current=null;olderFailed.current=false;visible.current.clear();marked.current.clear();queued.current.clear();clearTimeout(markTimer.current);setMessages([]);setCommands([]);setMessageCursor(null);setLoadingOlder(false);setOlderError(false);setReactionMessage(null);setCommentMessage(null);setNewMessages(false);setNotice('');void refresh();},[selected?.id,refresh]);
   useEffect(()=>{if(reactionMessage&&!messages.some(m=>m.id===reactionMessage))setReactionMessage(null);},[messages,reactionMessage]);
   useEffect(()=>{if(commentMessage&&!messages.some(m=>m.id===commentMessage))setCommentMessage(null);},[messages,commentMessage]);
   useEffect(()=>{if(!selected)return;setDrafts(old=>{const d=old[selected.id],latest=d?.reply?messages.find(m=>m.id===d.reply?.id):undefined;if(!d?.reply||!latest||latest.contentState===d.reply.contentState&&latest.body===d.reply.body)return old;return {...old,[selected.id]:{...d,reply:latest}};});},[messages,selected?.id]);
   const markCommentsSeen=useCallback(async(ids:string[])=>{const c=selection.current;if(c)await request(`/accounts/${account}/conversations/${c.id}/local-read`,{messageIds:ids});},[account,request]);
-  useLayoutEffect(()=>{const el=pane.current;if(!el)return;if(anchor.current!==null){el.scrollTop+=el.scrollHeight-anchor.current;anchor.current=null;}else if(initialScroll.current||nearBottom.current){el.scrollTop=el.scrollHeight;initialScroll.current=false;}},[messages,commands]);
+  useLayoutEffect(()=>{const el=pane.current;if(!el)return;const saved=anchor.current;anchor.current=null;if(saved){const target=[...el.querySelectorAll<HTMLElement>('[data-message-id]')].find(n=>n.dataset.messageId===saved.id);if(target)el.scrollTop+=target.getBoundingClientRect().top-el.getBoundingClientRect().top-saved.offset;else el.scrollTop=saved.scrollTop+el.scrollHeight-saved.scrollHeight;nearBottom.current=el.scrollHeight-el.scrollTop-el.clientHeight<80;}else if(initialScroll.current||nearBottom.current){el.scrollTop=el.scrollHeight;initialScroll.current=false;}},[messages,commands]);
   useLayoutEffect(()=>{const saved=listAnchor.current,nav=conversationList.current;listAnchor.current=null;if(!saved||!nav||!nav.clientHeight)return;const target=[...nav.querySelectorAll<HTMLElement>('[data-conversation-id]')].find(el=>el.dataset.conversationId===saved.id);if(target)nav.scrollTop+=target.getBoundingClientRect().top-nav.getBoundingClientRect().top-saved.offset;else nav.scrollTop=saved.scrollTop;},[conversations]);
 
   const receipt=useCallback(async(ids:string[],type:'read'|'played',reason:ReceiptRequest['reason'])=>{
@@ -185,10 +192,27 @@ export function Inbox({account,onConversationChange,onOpenSettings,onLogout}:{ac
     for(const el of root.querySelectorAll('[data-message-id]'))observer.observe(el);
     return()=>observer.disconnect();
   },[messages,selected,account,request,receipt]);
-  async function older(){if(!selected||!messageCursor||busy)return;setBusy(true);const id=selected.id;
-    try{const page=await request<MessagePage>(`/accounts/${account}/conversations/${id}/messages?cursor=${encodeURIComponent(messageCursor)}`);if(selection.current?.id!==id)return;anchor.current=pane.current?.scrollHeight??null;setMessages(old=>{const ids=new Set(old.map(m=>m.id));return [...page.items.reverse().filter(m=>!ids.has(m.id)),...old];});setMessageCursor(page.nextCursor);}
-    catch{setError('Não foi possível carregar mensagens anteriores.');}finally{setBusy(false);}
-  }
+  const older=useCallback(async(retry=false)=>{
+    const current=selection.current,cursor=messageCursorRef.current,root=pane.current,generation=messageGeneration.current;
+    if(!current||!cursor||!root?.clientHeight||initialScroll.current||refreshing.current||olderFailed.current&&!retry||!navigator.onLine||document.hidden)return;
+    if(!retry&&(!messageStart.current||messageStart.current.getBoundingClientRect().bottom<root.getBoundingClientRect().top-180))return;
+    refreshing.current=true;olderFailed.current=false;setLoadingOlder(true);setOlderError(false);
+    const pageController=new AbortController(),parentSignal=controller.current.signal,onAbort=()=>pageController.abort();historyRequest.current=pageController;
+    parentSignal.addEventListener('abort',onAbort,{once:true});const timeout=setTimeout(onAbort,15000);
+    try{
+      const page=await api<MessagePage>(`/accounts/${account}/conversations/${current.id}/messages?cursor=${encodeURIComponent(cursor)}`,undefined,pageController.signal);
+      if(selection.current?.id!==current.id||messageGeneration.current!==generation)return;
+      if(page.nextCursor===cursor||!page.items.length&&page.nextCursor)throw new Error('Invalid message page');
+      const existing=currentMessages.current,ids=new Set(existing.map(m=>m.id)),before=[...page.items].reverse().filter(m=>{if(ids.has(m.id))return false;ids.add(m.id);return true;});
+      anchor.current=captureMessageAnchor(pane.current);const merged=[...before,...existing];currentMessages.current=merged;messageCursorRef.current=page.nextCursor;setMessages(merged);setMessageCursor(page.nextCursor);
+    }catch{if(!parentSignal.aborted&&selection.current?.id===current.id&&messageGeneration.current===generation){olderFailed.current=true;setOlderError(true);}}
+    finally{clearTimeout(timeout);parentSignal.removeEventListener('abort',onAbort);if(historyRequest.current===pageController)historyRequest.current=null;refreshing.current=false;if(!parentSignal.aborted){if(messageGeneration.current===generation)setLoadingOlder(false);if(refreshAgain.current)void refresh();}}
+  },[account,refresh]);
+  useEffect(()=>{
+    const root=pane.current,start=messageStart.current;
+    if(!root||!start||!messageCursor||!messages.length||loadingOlder||olderError||refreshingList||!online)return;
+    const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting))void older();},{root,rootMargin:'180px 0px 0px 0px',threshold:0});observer.observe(start);return()=>observer.disconnect();
+  },[messageCursor,messages.length,loadingOlder,olderError,refreshingList,online,selected?.id,older]);
   const moreConversations=useCallback(async(retry=false)=>{
     const cursor=cursorRef.current;
     if(!cursor||refreshing.current||moreFailed.current&&!retry||!navigator.onLine||document.hidden||!conversationList.current?.clientHeight)return;
@@ -240,7 +264,9 @@ export function Inbox({account,onConversationChange,onOpenSettings,onLogout}:{ac
       <div className="chat-heading"><button className="chat-icon-button back" aria-label="Voltar" title="Voltar às conversas" onClick={()=>{setSelected(null);conversationButton.current?.focus();}}><Icon name="back"/></button><div className="chat-identity"><span className="avatar chat-avatar" style={avatarStyle(selected.id)} aria-hidden="true">{selected.kind==='group'?<Icon name="group"/>:title(selected).slice(0,1)}</span><div><h3 title={title(selected)}>{title(selected)}</h3><span className="chat-subtitle">{!online?'Sem internet':selected.kind==='group'?'Grupo':connectionStatus==='connected'?'WhatsApp conectado':'Histórico local'}</span></div></div>
         <ConversationMenu key={selected.id} canRead={!!preferences?.receiptsAvailable} onSettings={onOpenSettings} onLogout={onLogout} onRead={()=>{const ids=messages.filter(m=>visible.current.has(m.id)&&m.direction==='incoming'&&m.contentState==='available').map(m=>m.id).slice(0,100);if(ids.length&&window.confirm('Enviar confirmação de leitura das mensagens exibidas ao WhatsApp?'))void receipt(ids,'read','explicit');}}/></div>
       <div ref={pane} className="messages" onScroll={()=>{const e=pane.current!;nearBottom.current=e.scrollHeight-e.scrollTop-e.clientHeight<80;if(nearBottom.current)setNewMessages(false);}}>
-        {messageCursor&&<button className="secondary load-more" disabled={busy} onClick={()=>void older()}>Mensagens anteriores</button>}
+        {messageCursor&&<div ref={messageStart} className="message-history">
+          {loadingOlder?<p role="status"><Icon name="refresh" className="is-spinning"/>Carregando mensagens antigas…</p>:olderError?<><p role="alert">Não foi possível carregar mensagens antigas.</p><button className="secondary" disabled={!online||refreshingList} onClick={()=>void older(true)}>Tentar novamente</button></>:!online?<p>Conecte-se à internet para carregar mensagens antigas.</p>:null}
+        </div>}
         {!messages.length&&<p className="inbox-empty">Nenhuma mensagem disponível nesta conversa.</p>}
         {messages.map((m,index)=>{const joinedBefore=together(messages[index-1],m),joinedAfter=together(m,messages[index+1]),inline=m.type==='text'&&!!m.body&&!m.mediaId&&m.contentState==='available';return <Fragment key={m.id}>
           {m.sentAt&&day(messages[index-1]?.sentAt??null)!==day(m.sentAt)&&<div className="date-separator"><time dateTime={m.sentAt}>{dateLabel(m.sentAt)}</time></div>}

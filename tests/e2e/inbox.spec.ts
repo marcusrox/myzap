@@ -49,9 +49,9 @@ test('mobile inbox paginates, plays private audio without receipts and clears it
   await page.goto('/');await page.getByLabel('Email',{exact:true}).fill('inbox@example.test');await page.getByLabel('Senha',{exact:true}).fill('synthetic inbox password');await page.getByRole('button',{name:'Entrar',exact:true}).click();
   await page.getByRole('button',{name:/Conversa sintética/}).click();
   await page.request.post('/__e2e/message');await expect(page.getByText('Nova mensagem sintética',{exact:true})).toBeVisible();
-  await expect(page.getByRole('button',{name:'Mensagens anteriores'})).toBeVisible();
-  await page.getByRole('button',{name:'Mensagens anteriores'}).click();
-  await expect(page.getByText('Mensagem sintética 0',{exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Mensagens anteriores'})).toHaveCount(0);
+  await page.locator('.messages').evaluate(el=>{el.scrollTop=0;});
+  await expect(page.getByText('Mensagem sintética 0',{exact:true})).toHaveCount(1);
   const audio=page.getByLabel('Áudio recebido');await audio.scrollIntoViewIfNeeded();
   await audio.evaluate(async element=>{await (element as HTMLAudioElement).play();});
   await expect.poll(()=>audio.evaluate(element=>(element as HTMLAudioElement).currentTime)).toBeGreaterThan(0);

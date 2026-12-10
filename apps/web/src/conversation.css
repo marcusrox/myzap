@@ -41,6 +41,10 @@
   background-size: 26px 26px;
 }
 .date-separator { flex-shrink: 0; align-self: center; margin: 9px 0 7px; padding: 3px 10px; border-radius: 20px; background: color-mix(in srgb, var(--surface) 80%, transparent); color: var(--muted); font-size: 11px; font-weight: 600; line-height: 1.4; }
+.message-history { display: flex; flex-shrink: 0; align-items: center; justify-content: center; align-self: stretch; gap: 8px; min-height: 56px; padding: 8px 0; color: var(--bubble-muted); font-size: 12px; }
+.message-history p { display: flex; flex: 1; min-width: 0; align-items: center; justify-content: center; gap: 7px; margin: 0; line-height: 1.5; }
+.message-history .icon { width: 14px; height: 14px; }
+.message-history button { flex-shrink: 0; min-height: 40px; padding: 7px 10px; font-size: 11px; }
 .message {
   --meta-space: 36px;
   position: relative;

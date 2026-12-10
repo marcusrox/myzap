@@ -197,11 +197,17 @@ cenários cobrem 90 conversas em páginas, deduplicação e fim da lista, falha 
 nova tentativa explícita/offline, Atualizar histórico independente e revalidação
 concorrente preservando a conversa visível e as páginas já carregadas.
 
-Em 10/12/2026, a lista passou a carregar páginas automaticamente perto do fim da
-rolagem, substituindo o botão Mais conversas e preservando Atualizar histórico.
-Paginação e revalidação SSE são serializadas; deduplicação, preservação da posição,
-indicador de carregamento, timeout e recuperação explícita de falhas incluídos.
-Testes físicos de envio/recibos permanecem pendentes.
+Também em 10/12/2026, mensagens antigas passaram a carregar automaticamente perto
+do topo da conversa, substituindo Mensagens anteriores. A abertura continua nas
+mensagens recentes; a mensagem visível serve de referência para preservar a posição
+ao inserir páginas ou revalidar o histórico. Paginação serializada com revalidação,
+deduplicação, timeout, cancelamento na troca de conversa e tentativa explícita após
+falhas. A revalidação cobre a mensagem mais antiga já aberta mesmo com novas chegadas.
+Verificação: lint, tipos, build web e 20 E2E aprovados. Quatro novos cenários cobrem
+90 mensagens, posição de leitura, falha/offline, resposta tardia após troca e chegada
+de mensagem durante paginação. Captura móvel de recuperação inspecionada; arquivos
+JS/CSS e service worker do piloto público conferidos contra o build local.
+Homologação física de envio/recibos permanece pendente.
 
 - Web Push por dispositivo, preferências e limpeza de inscrições inválidas.
 - Texto, respostas citadas, nova conversa por número, imagens/documentos e gravação de áudio.

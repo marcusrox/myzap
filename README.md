@@ -79,11 +79,10 @@ A interface mantém o topo e a lista de conversas compactos no celular. O botão
 **Ajustes** reúne a conexão do WhatsApp, a aparência e as instruções de instalação.
 As preferências de recibos continuam no botão **Preferências** das conversas.
 
-A lista busca a próxima página automaticamente quando a rolagem se aproxima do
-fim, com um indicador discreto durante a busca. Conversas repetidas são ignoradas
-e a posição visível é preservada durante as atualizações. Em caso de falha, a
-lista permanece disponível e oferece **Tentar novamente**, sem repetir buscas
-automaticamente. O botão **Atualizar histórico** continua separado dessa paginação.
+Dentro da conversa, mensagens antigas são carregadas automaticamente ao se
+aproximar do topo, mantendo a mensagem em leitura na mesma posição. A conversa
+abre nas mensagens mais recentes. Em caso de falha, o histórico já aberto é
+preservado e aparece **Tentar novamente**; trocar de conversa cancela a busca.
 
 A lista busca a próxima página automaticamente quando a rolagem se aproxima do
 fim, com um indicador discreto durante a busca. Conversas repetidas são ignoradas
