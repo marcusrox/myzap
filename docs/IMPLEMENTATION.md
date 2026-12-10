@@ -233,6 +233,15 @@ e depois da resposta nos viewports 390×844 e 1280×900 e saída pela nova local
 Captura móvel inspecionada; arquivos públicos e service worker conferidos contra o
 build final. Testes físicos de envio e recibos permanecem pendentes.
 
+Em 10/12/2026, o status do canal SSE passou a mudar para Conectado no evento de
+abertura, sem depender de invalidate ou de uma nova mensagem. Após erro seguido
+de reabertura automática, o histórico é revalidado; a abertura inicial aproveita
+a consulta já existente, evitando uma segunda revalidação desnecessária.
+O teste de regressão controla abertura, erro e reabertura sem emitir mensagens e
+confere a remoção de Reconectando e a consulta de recuperação.
+Verificação: lint, tipos, build web e 23 E2E aprovados. Arquivos públicos e service
+worker conferidos contra o build final; testes físicos de envio/recibos pendentes.
+
 - Web Push por dispositivo, preferências e limpeza de inscrições inválidas.
 - Texto, respostas citadas, nova conversa por número, imagens/documentos e gravação de áudio.
 - Estados de envio, reconciliação de resultado ambíguo e prevenção de cliques duplicados.

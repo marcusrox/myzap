@@ -144,10 +144,13 @@ export function Inbox({account,onConversationChange,onOpenSettings,onLogout,rend
     controller.current=new AbortController();let source:EventSource|undefined;
     const connect=()=>{
       source?.close();if(document.hidden||!navigator.onLine)return;
+      let reconnecting=false;
+      setStream('Conectando…');
       source=new EventSource(`/api/accounts/${account}/events`);
+      source.onopen=()=>{setStream('Conectado');if(reconnecting){reconnecting=false;void refresh();}};
       source.addEventListener('invalidate',()=>{setStream('Atualizado');void refresh();});
       source.addEventListener('expired',()=>{source?.close();window.dispatchEvent(new Event('myzap:expired'));});
-      source.onerror=()=>{setStream('Reconectando…');void request(`/accounts/${account}/overview`).catch(()=>{});};
+      source.onerror=()=>{reconnecting=true;setStream('Reconectando…');void request(`/accounts/${account}/overview`).catch(()=>{});};
     };
     const visibility=()=>{if(document.hidden){source?.close();for(const el of document.querySelectorAll('audio'))el.pause();}else{connect();void refresh();}};
     const network=()=>{setOnline(navigator.onLine);connect();if(navigator.onLine)void refresh();};

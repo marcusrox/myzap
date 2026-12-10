@@ -83,6 +83,8 @@ explícita para reprodução e não confirmam retroativamente mensagens já aber
 O acesso a Configurações no topo usa apenas o ícone, com nome acessível e dica ao
 passar o mouse. **Sair** fica na seção **Sua conta** de Configurações. O status
 inicial de verificação ocupa o mesmo espaço do status de WhatsApp conectado.
+Na lista, o canal de atualizações exibe **Conectado** ao abrir ou reconectar,
+sem esperar novas mensagens, e revalida os dados após restabelecer a conexão.
 
 Dentro da conversa, mensagens antigas são carregadas automaticamente ao se
 aproximar do topo, mantendo a mensagem em leitura na mesma posição. A conversa
