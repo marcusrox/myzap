@@ -281,6 +281,23 @@ com nova tentativa, ausência de faixa redundante e posição constante do rodap
 Capturas móveis nos dois temas inspecionadas; arquivos públicos e service worker
 conferidos contra o build final.
 
+Em 10/12/2026, a lista perdeu a barra Conversas e passou a começar logo abaixo do
+topo principal. O status de conexão/importação foi para o rodapé, e a ação manual
+foi movida para Configurações → Histórico com o nome Sincronizar agora. A seção
+explica quando usar, mostra o estado da operação e preserva bloqueio/animação,
+tratamento de erro, nova tentativa e atualização do status fora do diálogo.
+Nova conversa passou a botão circular flutuante de 56 px, preso ao canto inferior
+direito da área da lista acima do rodapé. Espaço ao final da rolagem permite
+acessar as últimas conversas sem ficarem permanentemente sob o botão. Engrenagem
+do topo ampliada para 24 px, mantendo alvo de toque de 44 px e nome acessível.
+Testes físicos de envio/recibos continuam pendentes.
+Verificação: lint, tipos, build web e 26 E2E aprovados. A verificação adicional de
+aparência também passou após incluir posição fixa do botão durante a rolagem e
+medição do ícone da engrenagem. Fluxos de sync/falha/offline/nova conversa foram
+adaptados à nova localização. Capturas móveis de lista e Configurações inspecionadas
+nos dois temas; viewport estreito e desktop verificados. Arquivos públicos e
+service worker conferidos contra o build final.
+
 - Web Push por dispositivo, preferências e limpeza de inscrições inválidas.
 - Texto, respostas citadas, nova conversa por número, imagens/documentos e gravação de áudio.
 - Estados de envio, reconciliação de resultado ambíguo e prevenção de cliques duplicados.

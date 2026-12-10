@@ -84,7 +84,7 @@ function App() {
     } catch { setNotice('Saída local concluída. Reconecte à rede para encerrar a sessão no servidor.'); }
     finally { setBusy(false); }
   }
-  const renderSettings=(receipts?:ReactNode)=>settingsOpen&&user?<Settings email={user.email} theme={theme} onTheme={changeTheme} onClose={()=>setSettingsOpen(false)} receipts={receipts} onLogout={()=>{void logout();}} logoutBusy={busy}><div className="account-connection"><h3>Conexão do WhatsApp</h3><ConnectionPanel accounts={accounts} onAccountChange={()=>{const owner=user.id;void api<{accounts:PublicAccount[]}>('/accounts').then(data=>{if(currentUser.current?.id===owner)setAccounts(data.accounts);}).catch(()=>{});}}/></div></Settings>:null;
+  const renderSettings=(receipts?:ReactNode,history?:ReactNode)=>settingsOpen&&user?<Settings email={user.email} theme={theme} onTheme={changeTheme} onClose={()=>setSettingsOpen(false)} receipts={receipts} history={history} onLogout={()=>{void logout();}} logoutBusy={busy}><div className="account-connection"><h3>Conexão do WhatsApp</h3><ConnectionPanel accounts={accounts} onAccountChange={()=>{const owner=user.id;void api<{accounts:PublicAccount[]}>('/accounts').then(data=>{if(currentUser.current?.id===owner)setAccounts(data.accounts);}).catch(()=>{});}}/></div></Settings>:null;
   return <main className={`shell ${user?'workspace':''} ${conversationOpen?'has-conversation':''}`}><header><div className="brand">m<span>z</span></div><p className="eyebrow">MYZAP</p><h1>Sua outra conta.<br/><span>Seu jeito de conversar.</span></h1><p className="intro">Um espaço para acompanhar suas conversas no celular.</p></header>
     <section className="card" aria-busy={loading || busy}>
       {loading ? <p role="status">Carregando…</p> : user ? <>

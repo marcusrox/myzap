@@ -91,9 +91,13 @@ indica a conclusão da importação disponível, sem garantir todas as mensagens
 antigas do WhatsApp. Sem rede, mostra **Histórico local**; se a consulta falhar,
 mostra **Histórico não verificado** e mantém as conversas disponíveis. A dica do
 aviso informa a última importação concluída quando essa data estiver disponível.
-Conexão, cobertura, solicitação e falhas de sincronização ficam centralizadas
-abaixo de **Conversas**. O rodapé mantém apenas **Atualizar**, com ícone girando e
-ação desabilitada durante a sincronização, sem faixa persistente de confirmação.
+Conexão, cobertura, solicitação e falhas de sincronização ficam no rodapé da lista.
+Sem a barra de título Conversas, a lista aproveita o espaço logo abaixo do topo.
+**Nova conversa** fica em um botão redondo flutuante no canto inferior direito da
+lista, acima do status; o fim da lista pode ser rolado para fora da área do botão.
+O ícone de Configurações tem 24 px. Em **Configurações → Histórico**, a ação
+**Sincronizar agora** permite recuperar lacunas ou tentar novamente após uma falha,
+com estado visível no próprio diálogo, animação e bloqueio durante a operação.
 
 Dentro da conversa, mensagens antigas são carregadas automaticamente ao se
 aproximar do topo, mantendo a mensagem em leitura na mesma posição. A conversa
@@ -104,7 +108,7 @@ A lista busca a próxima página automaticamente quando a rolagem se aproxima do
 fim, com um indicador discreto durante a busca. Conversas repetidas são ignoradas
 e a posição visível é preservada durante as atualizações. Em caso de falha, a
 lista permanece disponível e oferece **Tentar novamente**, sem repetir buscas
-automaticamente. O botão **Atualizar histórico** continua separado dessa paginação.
+automaticamente. **Sincronizar agora**, em Configurações, continua separado dessa paginação.
 
 Os temas **Claro** e **Escuro** são salvos por usuário neste navegador. Sem escolha
 salva, a interface usa o tema do sistema ao entrar. Ao sair, volta ao tema do sistema;

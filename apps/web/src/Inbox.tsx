@@ -14,7 +14,7 @@ function historyStatus(sync:HistorySyncState|null,loading:boolean,online:boolean
   const last=sync.lastSuccessAt&&Number.isFinite(Date.parse(sync.lastSuccessAt))?` Última importação concluída: ${new Date(sync.lastSuccessAt).toLocaleString('pt-BR')}.`:'';
   if(sync.status==='never')return {label:'Histórico ainda não sincronizado',hint:'A primeira importação ainda não foi realizada.'};
   if(sync.status==='pending')return {label:'Sincronizando histórico…',hint:'A importação está na fila ou em andamento.'+last};
-  if(sync.status==='failed')return {label:'Falha ao sincronizar · Tente novamente',hint:'O histórico já importado continua disponível. Use Atualizar histórico para tentar novamente.'+last};
+  if(sync.status==='failed')return {label:'Falha ao sincronizar · Tente novamente',hint:'O histórico já importado continua disponível. Use Sincronizar agora em Configurações → Histórico para tentar novamente.'+last};
   if(sync.status==='done'&&sync.coverage==='partial')return {label:'Histórico parcial',hint:'A importação terminou com limites ou conteúdo não suportado; mensagens antigas podem não ter sido importadas.'+last};
   if(sync.status==='done'&&sync.coverage==='available')return {label:'Histórico importado',hint:'Importação concluída para o histórico disponibilizado pelo WhatsApp. Não garante todas as mensagens antigas.'+last};
   return {label:'Histórico não verificado',hint:'A cobertura do histórico não pôde ser confirmada.'+last};
@@ -94,7 +94,7 @@ function AudioMessage({message,account,onPlayed,playbackConsent}:{message:Messag
   </div>;
 }
 
-export function Inbox({account,onConversationChange,onOpenSettings,onLogout,renderSettings}:{account:string;onConversationChange?:(open:boolean)=>void;onOpenSettings?:()=>void;onLogout?:()=>void;renderSettings?:(receipts:ReactNode)=>ReactNode}){
+export function Inbox({account,onConversationChange,onOpenSettings,onLogout,renderSettings}:{account:string;onConversationChange?:(open:boolean)=>void;onOpenSettings?:()=>void;onLogout?:()=>void;renderSettings?:(receipts:ReactNode,history:ReactNode)=>ReactNode}){
   const [sendCapabilities,setSendCapabilities]=useState<SendCapabilities>({text:false,newConversation:false,maxTextLength:4000});
   const [commands,setCommands]=useState<SendCommand[]>([]),[drafts,setDrafts]=useState<Record<string,Draft>>({}),[newConversation,setNewConversation]=useState(false);
   const [conversations,setConversations]=useState<ConversationItem[]>([]),[conversationCursor,setConversationCursor]=useState<string|null>(null);
@@ -117,7 +117,7 @@ export function Inbox({account,onConversationChange,onOpenSettings,onLogout,rend
   const syncStatus=historySync?.status??'',history=historyStatus(historySync,loading,online);
   const syncInProgress=syncStatus==='pending'||syncAction==='requesting'||syncAction==='queued';
   const syncFeedback=syncAction==='requesting'?'Solicitando sincronização…':syncAction==='queued'?'Sincronização na fila…':syncAction==='failed'?'Falha ao sincronizar · Tente novamente':refreshError?'Não foi possível atualizar · Tente novamente':null;
-  const syncHint=syncFeedback?syncAction==='failed'||refreshError?'O histórico já importado continua disponível. Use Atualizar para tentar novamente.':'Aguardando confirmação do andamento da sincronização.':history.hint;
+  const syncHint=syncFeedback?syncAction==='failed'||refreshError?'O histórico já importado continua disponível. Use Sincronizar agora em Configurações → Histórico para tentar novamente.':'Aguardando confirmação do andamento da sincronização.':history.hint;
   const currentConversations=useRef(conversations);currentConversations.current=conversations;
   const pane=useRef<HTMLDivElement>(null),selection=useRef(selected),currentMessages=useRef(messages),prefs=useRef(preferences);
   selection.current=selected;currentMessages.current=messages;prefs.current=preferences;
@@ -268,9 +268,10 @@ export function Inbox({account,onConversationChange,onOpenSettings,onLogout,rend
       {!preferences?.receiptsAvailable&&<p>O envio de confirmações ainda não está disponível.</p>}
       {!online&&<p>Conecte-se à internet para alterar as confirmações.</p>}
       {preferenceError&&<p className="error" role="alert">{preferenceError}</p>}
+    </section>,<section className="history-settings" aria-labelledby="history-settings-title"><h3 id="history-settings-title" className="settings-section-title"><Icon name="clock"/>Histórico</h3><p className="hint">As mensagens novas chegam automaticamente. Use esta opção se faltarem conversas ou mensagens, ou para tentar novamente após uma falha. A busca respeita os limites atuais de importação.</p><p className="settings-history-status" role={online&&(syncAction==='failed'||refreshError||syncAction==='idle'&&syncStatus==='failed')?'alert':'status'}>{online&&syncFeedback?syncFeedback:history.label}</p>
+      <button className="secondary sync-history" disabled={busy||!online||syncInProgress} onClick={async()=>{if(busy||!online||syncInProgress)return;syncAttempt.current++;setBusy(true);setSyncAction('requesting');try{await request(`/accounts/${account}/sync`,{});syncAttempt.current++;setSyncAction('queued');void refresh();}catch{setSyncAction('failed');}finally{setBusy(false);}}}><Icon name="refresh" className={syncInProgress?'is-spinning':''}/><span>Sincronizar agora</span></button>
     </section>)}
-    <aside className="conversation-list"><div className="inbox-heading"><h2><Icon name="chat"/>Conversas</h2><div className="inbox-heading-actions"><button className="secondary" aria-label="Nova conversa" title="Nova conversa" disabled={!online||!sendCapabilities.newConversation||connectionStatus!=='connected'} onClick={()=>setNewConversation(true)}><Icon name="more"/></button></div></div>
-      <p className={`connection-state ${online&&connectionStatus==='connected'&&!syncFeedback&&syncStatus!=='failed'?'is-online':'needs-attention'}`} role={online&&(syncAction==='failed'||refreshError||syncAction==='idle'&&syncStatus==='failed')?'alert':'status'}><span className="status-dot" aria-hidden="true"/><span className="connection-copy">{(!online||!syncFeedback&&syncStatus!=='pending'&&syncStatus!=='failed')&&<>{!online?'Sem conexão':connectionStatus==='connected'?stream:connectionStatus==='unavailable'?'WhatsApp indisponível':'Verifique o vínculo do WhatsApp'} · </>}<span className="history-status" title={syncHint}>{online&&syncFeedback?syncFeedback:history.label}</span></span></p>
+    <aside className="conversation-list" aria-label="Conversas"><div className="conversation-list-body">
       {loading&&<p role="status">Carregando conversas…</p>}
       {!loading&&!conversations.length&&<p className="inbox-empty">Nenhuma conversa no histórico local.</p>}
       <nav ref={conversationList} aria-label="Lista de conversas" aria-busy={loadingMore}>{conversations.map(c=><button ref={selected?.id===c.id?conversationButton:undefined} key={c.id} data-conversation-id={c.id} className={`conversation ${selected?.id===c.id?'active':''}`} onClick={()=>setSelected(c)} aria-current={selected?.id===c.id?'page':undefined}>
@@ -278,8 +279,9 @@ export function Inbox({account,onConversationChange,onOpenSettings,onLogout,rend
       </button>)}{conversationCursor&&<div ref={conversationEnd} className="conversation-pagination">
         {loadingMore?<p role="status"><Icon name="refresh" className="is-spinning"/>Carregando mais conversas…</p>:moreError?<><p role="alert">Não foi possível carregar mais conversas.</p><button className="secondary" disabled={!online||refreshingList} onClick={()=>void moreConversations(true)}>Tentar novamente</button></>:!online?<p>Conecte-se à internet para carregar mais.</p>:null}
       </div>}</nav>
-      <div className="inbox-actions" role="group" aria-label="Ações do histórico">
-        <button className="sync-history" aria-label={syncInProgress?'Atualizar histórico · sincronizando':'Atualizar histórico'} disabled={busy||!online||syncInProgress} onClick={async()=>{if(busy||!online||syncInProgress)return;syncAttempt.current++;setBusy(true);setSyncAction('requesting');try{await request(`/accounts/${account}/sync`,{});syncAttempt.current++;setSyncAction('queued');void refresh();}catch{setSyncAction('failed');}finally{setBusy(false);}}}><Icon name="refresh" className={syncInProgress?'is-spinning':''}/><span>Atualizar</span></button>
+      <button className="new-conversation-fab" aria-label="Nova conversa" title="Nova conversa" disabled={!online||!sendCapabilities.newConversation||connectionStatus!=='connected'} onClick={()=>setNewConversation(true)}><Icon name="more"/></button>
+      </div><div className="conversation-list-status" aria-label="Estado das conversas">
+        <p className={`connection-state ${online&&connectionStatus==='connected'&&!syncFeedback&&syncStatus!=='failed'?'is-online':'needs-attention'}`} role={online&&(syncAction==='failed'||refreshError||syncAction==='idle'&&syncStatus==='failed')?'alert':'status'}><span className="status-dot" aria-hidden="true"/><span className="connection-copy">{(!online||!syncFeedback&&syncStatus!=='pending'&&syncStatus!=='failed')&&<>{!online?'Sem conexão':connectionStatus==='connected'?stream:connectionStatus==='unavailable'?'WhatsApp indisponível':'Verifique o vínculo do WhatsApp'} · </>}<span className="history-status" title={syncHint}>{online&&syncFeedback?syncFeedback:history.label}</span></span></p>
       </div>
     </aside>
     <section className="conversation-view" aria-label={selected?title(selected):'Selecione uma conversa'}>{selected?<>
