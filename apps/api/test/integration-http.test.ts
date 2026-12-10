@@ -1,4 +1,5 @@
 import {describe,it,expect} from 'vitest';
+import type {MessageItem} from '@myzap/contracts';
 import {randomBytes} from 'node:crypto';
 import {integrationFixture,remoteMessage} from './integration-fixture.js';
 import {buildApp} from '../src/app.js';
@@ -38,13 +39,15 @@ describe('integration HTTP boundaries',()=>{
       expect((await app.inject({method:'HEAD',url:media,headers:{cookie:own}})).statusCode).toBe(409);
       expect((await app.inject({url:media,headers:{cookie:foreign}})).statusCode).toBe(404);
       const bytes=await app.inject({url:media,headers:{cookie:own}});expect(bytes.statusCode).toBe(200);expect(bytes.rawPayload).toEqual(f.gateway.bytes);
+      expect(bytes.headers['content-disposition']).toMatch(/^inline; filename="[0-9a-f-]+\.ogg"$/);
+      expect(bytes.headers['content-disposition']).toMatch(/^inline; filename="[0-9a-f-]+\.ogg"$/);
       const range=await app.inject({url:media,headers:{cookie:own,range:'bytes=1-3'}});expect(range.statusCode).toBe(206);expect(range.rawPayload).toEqual(f.gateway.bytes.subarray(1,4));
       expect((await app.inject({url:media,headers:{cookie:own,range:'bytes=999-1000'}})).statusCode).toBe(416);
       const head=await app.inject({method:'HEAD',url:media,headers:{cookie:own}});expect(head.statusCode).toBe(200);expect(head.body).toBe('');
       await f.integrationStore.run(tx=>f.service.projection.apply(tx,a.id,remoteMessage({externalId:'M0',aliases:['M0']}),f.clock().toISOString(),'message.revoked'));
       expect((await app.inject({url:media,headers:{cookie:own}})).statusCode).toBe(200);
       expect((await app.inject({url:media,headers:{cookie:foreign}})).statusCode).toBe(404);
-      const preserved=(await app.inject({url:base+'?limit=100',headers:{cookie:own}})).json().items.find(m=>m.mediaId===asset!.id);
+      const preserved=(await app.inject({url:base+'?limit=100',headers:{cookie:own}})).json<{items:MessageItem[]}>().items.find(m=>m.mediaId===asset!.id);
       expect(preserved).toMatchObject({contentState:'revoked',mediaArchived:true,body:null});
     }finally{await app.close();await f.close();}
   });

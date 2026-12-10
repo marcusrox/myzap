@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { createReadStream } from 'node:fs';
+import {basename} from 'node:path';
 import { z } from 'zod';
 import { IntegrationError, type Gateway } from './model.js';
 import type { Config } from '../config.js';
@@ -94,7 +95,8 @@ export function registerIntegration(app:FastifyInstance,config:Config,connection
       if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start>end||start>=file.size)return reply.code(416).header('Content-Range',`bytes */${file.size}`).send();reply.code(206).header('Content-Range',`bytes ${start}-${end}/${file.size}`);
     }
     reply.header('Accept-Ranges','bytes').header('Content-Length',Math.max(0,end-start+1)).type(file.mimeType);
-    if(!/^(?:audio\/(?:ogg|mpeg|mp4|wav|webm)|image\/(?:jpeg|png|webp|gif))(?:;|$)/.test(file.mimeType))reply.header('Content-Disposition',`attachment; filename="${req.params.mediaId}"`);
+    const disposition=/^(?:audio\/(?:ogg|mpeg|mp4|wav|webm)|image\/(?:jpeg|png|webp|gif))(?:;|$)/.test(file.mimeType)?'inline':'attachment';
+    reply.header('Content-Disposition',`${disposition}; filename="${basename(file.path)}"`);
     if(req.method==='HEAD'||file.size===0)return reply.send();return reply.send(media.track(file.messageId,createReadStream(file.path,{start,end})));
   }});
   app.register(async scoped=>{

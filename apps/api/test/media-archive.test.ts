@@ -69,7 +69,7 @@ describe('permanent media archive',()=>{
       const m=await f.integrationStore.run(tx=>f.service.projection.apply(tx,a.id,remoteMessage({type:'audio',mimeType:'audio/ogg'}),f.clock().toISOString())),asset=(await f.integrationStore.messageMedia(a.id,m.id))!;
       const file=await media.get(f.owner,a.id,asset.id),cached=(await f.integrationStore.media(a.id,asset.id))!;
       await rename(file.path,join(f.config.integration.mediaDirectory,cached.cacheKey!));
-      expect(await media.initialize()).toEqual({moved:1});expect(await media.initialize()).toEqual({moved:0});expect(await readFile(file.path)).toEqual(f.gateway.bytes);
+      expect(await media.initialize()).toEqual({moved:1,renamed:0});expect(await media.initialize()).toEqual({moved:0,renamed:0});expect(await readFile(file.path)).toEqual(f.gateway.bytes);
       const destination=join(f.directory,'complete-backup');
       expect(await backupMediaArchive(f.connection,f.path,f.config.integration.mediaDirectory,destination)).toMatchObject({files:1});
       const manifest=JSON.parse(await readFile(join(destination,'manifest.json'),'utf8'));expect(manifest.files[0].sha256).toHaveLength(64);

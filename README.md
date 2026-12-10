@@ -20,7 +20,7 @@ conversa com esse campo.
 
 ## Arquivo permanente de mídias
 
-Originais baixados ficam em `data/media/<id-da-conta-whatsapp>/<id-do-arquivo>`,
+Originais baixados ficam em `data/media/<id-da-conta-whatsapp>/<id-do-arquivo>.<extensão>`,
 sem prazo de validade e sem exclusão para liberar espaço. Mensagens apagadas no
 WhatsApp mantêm os originais já guardados, identificados como **Mídia preservada**;
 arquivos que não foram baixados antes da exclusão não são recuperados. Conteúdos
@@ -57,6 +57,20 @@ A migration `011_media_archive` cria preferências e fila e remove a validade do
 originais existentes. `migrate-media` transfere os arquivos antigos para as pastas
 por conta; é retomável, preserva os identificadores e recusa arquivos conflitantes.
 A API também conclui essa migração antes de iniciar os workers.
+
+Os nomes usam UUID com extensão definida por uma lista de tipos MIME, como `.jpg`,
+`.png`, `.webp`, `.ogg`, `.mp3` e `.pdf`. Parâmetros como `codecs=opus` não alteram
+a extensão `.ogg`. Tipos sem correspondência recebem `.bin`, sem mudar os bytes.
+Miniaturas e conversões também recebem extensões. As rotas continuam usando o ID
+da mídia; o nome físico permanece uma referência interna no banco.
+
+Para atualizar arquivos sem extensão, com a API parada, execute `backup-all` para
+um destino novo e depois `migrate-media`, conforme os comandos acima. Não há nova
+migration de esquema para extensões: o comando atualiza `media_assets.cache_key`
+preservando IDs, mensagens, retenção e relacionamentos. Cada arquivo é copiado sem
+sobrescrever destinos, conferido por SHA-256 e registrado no banco antes da remoção
+do arquivo antigo. Se houver falha antes do registro, o arquivo original permanece;
+a execução seguinte retoma a operação e recusa destinos com conteúdo diferente.
 
 ## Avatares de contatos e grupos
 

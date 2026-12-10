@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { readdir, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import {mediaPath,mediaKey,ensureMediaDirectory,migrateMediaFiles} from './media-files.js';
+import {mediaPath,mediaKey,mediaFileName,ensureMediaDirectory,migrateMediaFiles} from './media-files.js';
 import type { Config } from '../config.js';
 import { IntegrationError, requireManaged, type Gateway, type MediaAsset } from './model.js';
 import type { IntegrationStore } from './store.js';
@@ -129,7 +129,7 @@ export class MediaService {
         });
       }finally{this.controllers.delete(message.id);}
       const now=this.clock().toISOString(),prior=await this.store.mediaVariant(accountId,id);
-      const variant:MediaAsset={id:prior?.id??randomUUID(),accountId,messageId:message.id,mimeType:format==='thumbnail'?'image/jpeg':'audio/mpeg',variantOf:id,size:bytes.length,cacheKey:randomUUID(),cachedAt:now,expiresAt:new Date(this.clock().getTime()+this.config.cacheTtlHours*3600000).toISOString(),status:'cached'};
+      const variant:MediaAsset={id:prior?.id??randomUUID(),accountId,messageId:message.id,mimeType:format==='thumbnail'?'image/jpeg':'audio/mpeg',variantOf:id,size:bytes.length,cacheKey:mediaFileName(randomUUID(),format==='thumbnail'?'image/jpeg':'audio/mpeg'),cachedAt:now,expiresAt:new Date(this.clock().getTime()+this.config.cacheTtlHours*3600000).toISOString(),status:'cached'};
       this.activeKeys.add(variant.cacheKey!);
       try {
         await ensureMediaDirectory(this.config.mediaDirectory,variant.accountId);
@@ -155,7 +155,7 @@ export class MediaService {
       if(controller.signal.aborted)throw new IntegrationError('MEDIA_REVOKED');
       if(bytes.length>this.config.mediaMaxBytes)throw new IntegrationError('MEDIA_TOO_LARGE');
       await ensureMediaDirectory(this.config.mediaDirectory,accountId);const temporaryKey=randomUUID();keys.push(temporaryKey);this.activeKeys.add(temporaryKey);temporary=this.path(temporaryKey,accountId);await writeFile(temporary,bytes,{flag:'wx'});
-      const now=this.clock().toISOString();const updated:MediaAsset={...asset,mimeType:mime,size:bytes.length,cacheKey:randomUUID(),cachedAt:now,expiresAt:null,status:'cached'};
+      const now=this.clock().toISOString();const updated:MediaAsset={...asset,mimeType:mime,size:bytes.length,cacheKey:mediaFileName(randomUUID(),mime),cachedAt:now,expiresAt:null,status:'cached'};
       keys.push(updated.cacheKey!);this.activeKeys.add(updated.cacheKey!);
       await this.locked(async()=>{
         published=this.path(updated.cacheKey!,accountId);await rename(temporary!,published);temporary=null;
