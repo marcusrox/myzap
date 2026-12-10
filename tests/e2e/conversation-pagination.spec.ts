@@ -29,7 +29,7 @@ test('retains existing conversations on a page error, keeps history sync and ret
   await login(page);await end(page);await expect(page.getByRole('alert').filter({hasText:'Não foi possível carregar mais conversas.'})).toBeVisible();await expect(page.locator('.conversation')).toHaveCount(30);
   const retry=page.getByRole('button',{name:'Tentar novamente',exact:true});await expect(retry).toBeInViewport();await page.screenshot({path:'test-results/automatic-conversations-retry.png'});
   await page.getByRole('navigation',{name:'Lista de conversas'}).evaluate(el=>{el.scrollTop=0;});await end(page);expect(attempts).toBe(1);
-  await page.getByRole('button',{name:'Atualizar histórico',exact:true}).click();await expect(page.getByText('Sincronização solicitada.',{exact:true})).toBeVisible();expect(syncs).toBe(1);
+  await page.getByRole('button',{name:'Atualizar histórico',exact:true}).click();await expect(page.locator('.history-status')).toHaveText('Histórico parcial');expect(syncs).toBe(1);await expect(page.getByText('Sincronização solicitada.',{exact:true})).toHaveCount(0);
   await expect(retry).toBeVisible();expect(attempts).toBe(1);
   await context.setOffline(true);await expect(retry).toBeDisabled();await context.setOffline(false);await retry.click();await expect(page.locator('.conversation')).toHaveCount(60);await expect(retry).toHaveCount(0);expect(attempts).toBe(2);
 });

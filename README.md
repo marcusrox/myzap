@@ -91,6 +91,9 @@ indica a conclusão da importação disponível, sem garantir todas as mensagens
 antigas do WhatsApp. Sem rede, mostra **Histórico local**; se a consulta falhar,
 mostra **Histórico não verificado** e mantém as conversas disponíveis. A dica do
 aviso informa a última importação concluída quando essa data estiver disponível.
+Conexão, cobertura, solicitação e falhas de sincronização ficam centralizadas
+abaixo de **Conversas**. O rodapé mantém apenas **Atualizar**, com ícone girando e
+ação desabilitada durante a sincronização, sem faixa persistente de confirmação.
 
 Dentro da conversa, mensagens antigas são carregadas automaticamente ao se
 aproximar do topo, mantendo a mensagem em leitura na mesma posição. A conversa

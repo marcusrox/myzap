@@ -46,10 +46,10 @@
 :root[data-theme="dark"] .conversation.active{background:var(--selected)}@media(hover:hover) and (pointer:fine){:root[data-theme="dark"] .conversation:hover:not(:disabled){background:var(--selected)}}
 :root[data-theme="dark"] .inbox-heading,:root[data-theme="dark"] .connection-state{background:var(--surface)}
 :root[data-theme="dark"] .reaction-dialog::backdrop{background:#0009}
-.inbox-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-shrink:0;min-height:58px;padding:7px 12px;border-top:1px solid var(--border);background:var(--surface)}
+.inbox-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-shrink:0;min-height:58px;padding:7px 12px;border-top:1px solid var(--border);background:var(--surface)}
 .inbox-actions button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:40px;font-size:12px;padding:9px 12px;white-space:nowrap;border-radius:10px}
 .sync-history{background:transparent;color:var(--accent)}.sync-history:hover:not(:disabled){background:var(--secondary)}
-.history-caption{display:inline-flex;align-items:center;gap:7px;font-size:11px;color:var(--muted)}.history-caption .icon{width:15px;height:15px}.theme-picker .icon{width:23px;height:23px;color:var(--accent)}
+.theme-picker .icon{width:23px;height:23px;color:var(--accent)}
 @media(max-width:760px){.inbox-actions{padding-bottom:max(7px,env(safe-area-inset-bottom))}.toolbar-actions button{gap:5px;padding:8px}.workspace-brand .brand-mark{width:25px;height:25px;margin-right:6px}.inbox-heading h2>.icon{width:17px;height:17px}}
 @media(prefers-reduced-motion:no-preference){.is-spinning{animation:history-spin 1.4s linear infinite}@keyframes history-spin{to{transform:rotate(360deg)}}}
 .image-message{max-width:100%;margin-top:6px}.image-preview{display:block;position:relative;width:280px;max-width:100%;aspect-ratio:4/3;padding:0;overflow:hidden;border-radius:10px;background:var(--chat-bg);cursor:zoom-in}.image-preview:hover:not(:disabled){background:var(--chat-bg)}.image-preview img{display:block;width:100%;height:100%;object-fit:contain}.image-preview-hint{position:absolute;right:8px;bottom:8px;display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:#0009;color:#fff;font-size:22px}.image-preview-error p{font-size:12px;color:var(--muted)}.image-preview-error button{font-size:12px;margin:4px;padding:8px;min-height:40px}
@@ -72,3 +72,4 @@
 .receipt-settings p{font-size:12px;line-height:1.6;color:var(--muted);margin:6px 0}.receipt-settings label{display:flex;align-items:flex-start;gap:10px;font-size:13px;margin:14px 0;line-height:1.5}.receipt-settings input{width:18px;height:18px;min-height:18px;padding:0;flex-shrink:0;accent-color:var(--accent)}.receipt-settings .error{color:var(--warning-text)}
 
 .toolbar-actions .settings-trigger{width:44px;min-height:44px;padding:10px}.settings-logout{display:inline-flex;align-items:center;gap:8px;margin-top:16px}
+.connection-copy{min-width:0;overflow-wrap:anywhere}

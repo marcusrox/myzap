@@ -72,10 +72,11 @@ test('compact inbox and per-user appearance persist across reload and login', as
   const caption = page.locator('.history-caption');
   const sync = page.getByRole('button', { name: 'Atualizar histórico', exact: true });
   await expect(page.getByRole('button', { name: 'Mais conversas', exact: true })).toHaveCount(0);
-  await expect(caption).toBeVisible();
-  const captionBox = (await caption.boundingBox())!, syncBox = (await sync.boundingBox())!;
-  expect(Math.abs(captionBox.y + captionBox.height / 2 - syncBox.y - syncBox.height / 2)).toBeLessThan(2);
-  expect(captionBox.x + captionBox.width).toBeLessThan(syncBox.x);
+  await expect(caption).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Ações do histórico' })).toHaveText('Atualizar');
+  await expect(sync).toBeVisible();
+  const syncBox = (await sync.boundingBox())!;
+  expect(syncBox.x).toBeGreaterThan(160);
   expect(syncBox.x + syncBox.width).toBeLessThanOrEqual(320);
   await page.screenshot({ path: 'test-results/appearance-footer-small-light.png' });
   await page.setViewportSize({ width: 390, height: 844 });

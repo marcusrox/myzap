@@ -192,6 +192,7 @@ rolagem, substituindo o botão Mais conversas e preservando Atualizar histórico
 Paginação e revalidação SSE são serializadas; deduplicação, preservação da posição,
 indicador de carregamento, timeout e recuperação explícita de falhas incluídos.
 Testes físicos de envio/recibos permanecem pendentes.
+
 Verificação desta alteração: lint, tipos, build web e 16 E2E aprovados. Novos
 cenários cobrem 90 conversas em páginas, deduplicação e fim da lista, falha com
 nova tentativa explícita/offline, Atualizar histórico independente e revalidação
@@ -260,6 +261,25 @@ Os dois novos cenários cobrem estados/cobertura, atualização após solicitar 
 offline, falha da consulta, recuperação e descarte de uma cobertura antiga após
 nova falha. Captura móvel inspecionada; arquivos públicos e service worker
 conferidos contra o build local.
+
+Em 10/12/2026, conexão, cobertura e andamento/erros de sincronização da lista foram
+centralizados abaixo de Conversas. Invalidate mantém Conectado, sem usar Atualizado
+como indicação de cobertura. Rodapé conserva somente Atualizar; removidos o rótulo
+Histórico local e a faixa persistente Sincronização solicitada.
+O envio do pedido, a espera por seu estado, a execução e a falha aparecem no topo;
+o botão mantém texto Atualizar e usa animação/bloqueio enquanto a operação aguarda.
+Consultas iniciadas antes de um novo pedido não sobrescrevem seu estado. Falhas
+de atualização da lista também aparecem no topo, sem impedir nova tentativa;
+erros da conversa e avisos de recibos/envio preservam seu contexto próprio.
+Testes físicos de envio/recibos permanecem pendentes.
+
+Verificação da centralização: lint, tipos e build web aprovados. A execução geral
+aprovou 25 cenários; a verificação de aparência foi atualizada para exigir a ausência
+da legenda removida. Os nove cenários de aparência, estados do histórico e inbox
+passaram na verificação final. Cobertura inclui solicitação/espera/execução, falha
+com nova tentativa, ausência de faixa redundante e posição constante do rodapé.
+Capturas móveis nos dois temas inspecionadas; arquivos públicos e service worker
+conferidos contra o build final.
 
 - Web Push por dispositivo, preferências e limpeza de inscrições inválidas.
 - Texto, respostas citadas, nova conversa por número, imagens/documentos e gravação de áudio.
