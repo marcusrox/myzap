@@ -7,6 +7,28 @@ import {MediaService} from '../src/integration/media.js';
 import {seedUser} from './fixture.js';
 
 describe('conversation identities and names',()=>{
+  it('uses business names from incoming GOWS metadata, never from outgoing messages or group participants',()=>{
+    const raw={id:'false_peer@c.us_BUSINESS',fromMe:false,body:'synthetic',_data:{Info:{Chat:'peer@c.us',PushName:'',VerifiedName:{Details:{verifiedName:' Synthetic business '},VerifiedLevel:'low'}}}};
+    expect(normalizeMessage(raw)).toMatchObject({chatName:'Synthetic business',chatNameRank:80});
+    expect(normalizeMessage({...raw,fromMe:true})).toMatchObject({chatName:null,chatNameRank:0});
+    expect(normalizeMessage({...raw,chatId:'group@g.us'})).toMatchObject({chatName:null,chatNameRank:0});
+    expect(normalizeMessage({...raw,_data:{Info:{Chat:'peer@c.us',PushName:'Profile name',VerifiedName:{Details:{verifiedName:' '}}}}})).toMatchObject({chatName:'Profile name',chatNameRank:10});
+    expect(normalizeMessage({...raw,_data:{Info:{Chat:'peer@c.us',VerifiedName:{Details:{verifiedName:123}}}}})).toMatchObject({chatName:null,chatNameRank:0});
+  });
+  it('persists business names, preserves them over push names, and gives saved contacts precedence',async()=>{
+    const f=await integrationFixture();try{
+      const a=await f.connected(),now=f.clock().toISOString();
+      const business=normalizeMessage({id:'false_peer@c.us_BUSINESS',fromMe:false,body:'synthetic',timestamp:f.clock().getTime()/1000,_data:{Info:{Chat:'peer@c.us',PushName:'Old profile',VerifiedName:{Details:{verifiedName:'Business name'}}}}});
+      await f.integrationStore.run(tx=>f.service.projection.apply(tx,a.id,business,now));
+      expect(await f.integrationStore.conversation(a.id,'peer@c.us')).toMatchObject({name:'Business name',nameRank:80});
+      await f.integrationStore.run(tx=>f.service.projection.apply(tx,a.id,remoteMessage({externalId:'PUSH',aliases:['PUSH'],chatId:'peer@c.us',chatName:'Profile name',chatNameRank:10}),now));
+      expect(await f.integrationStore.conversation(a.id,'peer@c.us')).toMatchObject({name:'Business name',nameRank:80});
+      const c=(await f.integrationStore.conversation(a.id,'peer@c.us'))!;
+      await f.integrationStore.putConversation({...c,name:'Saved name',nameRank:90});
+      await f.integrationStore.run(tx=>f.service.projection.apply(tx,a.id,business,now));
+      expect(await f.integrationStore.conversation(a.id,'peer@c.us')).toMatchObject({name:'Saved name',nameRank:90});
+    }finally{await f.close();}
+  });
   it('uses explicit GOWS alternate identities without treating group senders or own identity as chat aliases',()=>{
     const incoming=normalizeMessage({id:'false_opaque@lid_M2',fromMe:false,body:'synthetic',_data:{Info:{Chat:'opaque@lid',SenderAlt:'peer@s.whatsapp.net',PushName:'Profile',IsGroup:false}}});
     expect(incoming.chatId).toBe('peer@c.us');expect(incoming.chatAliases).toContain('opaque@lid');expect(incoming.chatName).toBe('Profile');

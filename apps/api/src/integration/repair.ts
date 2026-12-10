@@ -22,7 +22,7 @@ export async function repairConversations(connection:Connection,config:Config){
           let prior=await tx.conversation(a.id,m.chatId);
           if(!prior)for(const alias of m.chatAliases??[]){prior=await tx.conversation(a.id,alias);if(prior)break;}
           if(!prior)return;
-          const c=await tx.putConversation({id:randomUUID(),accountId:a.id,externalId:m.chatId,name:m.chatName??null,nameRank:m.chatName?10:0,kind:prior.kind,activityAt:prior.activityAt,createdAt:prior.createdAt});
+          const c=await tx.putConversation({id:randomUUID(),accountId:a.id,externalId:m.chatId,name:m.chatName??null,nameRank:m.chatName?(m.chatNameRank??10):0,kind:prior.kind,activityAt:prior.activityAt,createdAt:prior.createdAt});
           await tx.bindConversationAliases(a.id,c.id,m.chatAliases??[]);summary.metadataInputs++;
         });
       }

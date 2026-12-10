@@ -72,7 +72,12 @@ export function normalizeMessage(value:unknown,target?:string):RemoteMessage {
     if(participant.endsWith('@lid')&&alternate.endsWith('@c.us')||participant.endsWith('@c.us')&&alternate.endsWith('@lid'))participantAliases.push(alternate);
   }
   const participantName=chatId.endsWith('@g.us')&&fromMe===false&&participant&&typeof info.Sender==='string'&&canonicalChatId(info.Sender)===participant&&typeof info.PushName==='string'&&info.PushName.trim()?info.PushName.trim():null;
-  return {externalId:id,aliases,chatId,chatAliases:[...new Set(chatAliases)],chatName:fromMe===false&&chatKind(chatId)==='direct'&&typeof info.PushName==='string'&&info.PushName.trim()?info.PushName.trim():null,conversationKind:p.isGroupStatus===true?'unsupported':chatKind(chatId),direction:fromMe===null?null:fromMe?'outgoing':'incoming',
+  // GOWS may provide a business name only on received messages, with an empty PushName.
+  const business=record(record(info.VerifiedName).Details).verifiedName;
+  const businessName=typeof business==='string'&&business.trim()?business.trim():null;
+  const pushName=typeof info.PushName==='string'&&info.PushName.trim()?info.PushName.trim():null;
+  const chatName=fromMe===false&&chatKind(chatId)==='direct'?(businessName??pushName):null;
+  return {externalId:id,aliases,chatId,chatAliases:[...new Set(chatAliases)],chatName,chatNameRank:chatName?(businessName?80:10):0,conversationKind:p.isGroupStatus===true?'unsupported':chatKind(chatId),direction:fromMe===null?null:fromMe?'outgoing':'incoming',
     participant,participantName,participantAliases,
     type:isViewOnce?'unsupported':hasReaction?'reaction':hasComment?'comment':hasAlbum?'album':mime?.startsWith('audio/')?'audio':mime?.startsWith('image/')?'image':mime?'document':text!==null?'text':'unsupported',
     body:isViewOnce?null:hasReaction||hasComment?addonBody:hasAlbum?albumBody:text,sentAt:messageTime(p,info),replyTo:isViewOnce?null:hasReaction||hasComment?addonTarget:typeof record(p.replyTo).id==='string'?canonicalId(record(p.replyTo).id as string):null,

@@ -9,7 +9,7 @@ export class MessageProjectionService {
   async apply(store:IntegrationStore,accountId:string,m:RemoteMessage,now:string,kind='message',at=now):Promise<Message>{
     if((kind==='message'||kind==='message.any')&&m.participant&&m.participantName&&m.direction==='incoming')await store.putParticipantName(accountId,[m.participant,...m.participantAliases??[]],m.participantName,10,m.sentAt??at);
     const statusOnly=!['message','message.any'].includes(kind),prior=statusOnly?await store.conversation(accountId,m.chatId):undefined;
-    let conversation=await store.putConversation({id:randomUUID(),accountId,externalId:m.chatId,kind:m.conversationKind??(m.chatId.endsWith('@g.us')?'group':'direct'),name:m.chatName??null,nameRank:m.chatName?10:0,activityAt:statusOnly&&prior?prior.activityAt:m.sentAt??now,createdAt:now});
+    let conversation=await store.putConversation({id:randomUUID(),accountId,externalId:m.chatId,kind:m.conversationKind??(m.chatId.endsWith('@g.us')?'group':'direct'),name:m.chatName??null,nameRank:m.chatName?(m.chatNameRank??10):0,activityAt:statusOnly&&prior?prior.activityAt:m.sentAt??now,createdAt:now});
     if(m.chatAliases?.length)conversation=await store.bindConversationAliases(accountId,conversation.id,m.chatAliases);
     let old=await store.message(accountId,conversation.id,m.externalId);
     for(const alias of m.aliases){const other=await store.message(accountId,conversation.id,alias);if(other){if(old&&old.id!==other.id)throw new Error('Message identity conflict');old=other;}}

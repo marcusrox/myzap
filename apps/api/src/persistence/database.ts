@@ -13,7 +13,9 @@ import * as identity from './migrations/007_conversation_identity.js';
 import * as participants from './migrations/008_participant_names.js';
 import * as outbound from './migrations/009_outbound.js';
 import * as avatars from './migrations/010_avatars.js';
+import * as archive from './migrations/011_media_archive.js';
 export interface Database {
+  media_downloads:{asset_id:string;status:string;attempts:number;available_at:string;last_error:string|null;updated_at:string};
   avatar_cache:{account_id:string;conversation_id:string;bytes:Buffer|null;mime_type:string|null;expires_at:string;checked_at:string};
   outbound_commands:{sequence:Generated<number>;id:string;account_id:string;conversation_id:string;request_key:string;session_hash:string;text:string;request_fingerprint:string;reply_to:string|null;status:string;remote_id:string|null;message_id:string|null;last_error:string|null;created_at:string;updated_at:string};
   users: { id: string; email_normalized: string; password_hash: string; created_at: string; updated_at: string };
@@ -36,7 +38,7 @@ export interface Database {
   local_read_states: {account_id:string;message_id:string;seen_at:string};
   receipt_commands: {id:string;account_id:string;conversation_id:string;request_key:string;payload:string;status:string;last_error:string|null;created_at:string;updated_at:string};
   receipt_attempts: {account_id:string;message_id:string;type:string;command_id:string;status:string};
-  user_preferences: { user_id: string; send_read_receipts: Generated<number>; send_played_receipts: Generated<number>; revision:Generated<number>; updated_at: string };
+  user_preferences: { user_id: string; send_read_receipts: Generated<number>; send_played_receipts: Generated<number>; revision:Generated<number>; updated_at: string; download_direct_media:Generated<number>;download_group_media:Generated<number> };
   kysely_migration: { name: string; timestamp: string };
 }
 export function acquireLock(path: string): () => void {
@@ -65,7 +67,7 @@ export function openDatabase(path: string) {
   } };
 }
 export type Connection = ReturnType<typeof openDatabase>;
-export const migrations = { '001_initial': initial, '002_session_lifecycle':lifecycle, '003_inbox_jobs':inbox, '004_message_store':messages, '005_pwa':pwa, '006_media_variants':variants, '007_conversation_identity':identity, '008_participant_names':participants, '009_outbound':outbound, '010_avatars':avatars };
+export const migrations = { '001_initial': initial, '002_session_lifecycle':lifecycle, '003_inbox_jobs':inbox, '004_message_store':messages, '005_pwa':pwa, '006_media_variants':variants, '007_conversation_identity':identity, '008_participant_names':participants, '009_outbound':outbound, '010_avatars':avatars, '011_media_archive':archive };
 export async function migrate(connection: Connection): Promise<void> {
   const migrator = new Migrator({ db: connection.db, provider: { getMigrations: async () => migrations } });
   const result = await migrator.migrateToLatest();

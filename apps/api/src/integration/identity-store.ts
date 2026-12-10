@@ -49,7 +49,7 @@ export async function bindConversationAliases(db:Kysely<Database>,account:string
       await db.updateTable('messages').set({sent_at:winner.sent_at??base?.sent_at??null,direction:winner.direction??base?.direction??null,participant:winner.participant??base?.participant??null}).where('account_id','=',account).where('id','=',winner.id).execute();
       if(winner.revoked_at){
         await db.updateTable('messages').set({body:null,content_state:'revoked',revoked_at:winner.revoked_at}).where('account_id','=',account).where('id','in',ids).execute();
-        await db.updateTable('media_assets').set({status:'revoked'}).where('account_id','=',account).where('message_id','in',ids).execute();
+        await db.updateTable('media_assets').set({status:'revoked'}).where('account_id','=',account).where('message_id','in',ids).where('cache_key','is',null).execute();
         await db.updateTable('incoming_events').set({payload:null}).where('account_id','=',account).where('message_id','in',ids).where('status','in',['processed','ignored']).execute();
       }
       const seen=await db.selectFrom('local_read_states').select('seen_at').where('account_id','=',account).where('message_id','in',ids).orderBy('seen_at').executeTakeFirst();

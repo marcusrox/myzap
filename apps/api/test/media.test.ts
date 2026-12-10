@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {integrationFixture,remoteMessage} from './integration-fixture.js';
 import {MediaService} from '../src/integration/media.js';
 describe('private media cache and audio',()=>{
-  it('creates a bounded JPEG thumbnail, reuses it and rejects unauthorized or revoked access',async()=>{
+  it('creates a bounded JPEG thumbnail, reuses it and rejects unauthorized access and preserves revoked media',async()=>{
     const encoded=spawnSync('ffmpeg',['-v','error','-f','lavfi','-i','testsrc=size=1600x1000','-frames:v','1','-f','image2pipe','-vcodec','png','pipe:1']);
     expect(encoded.status).toBe(0);
     const f=await integrationFixture();try{
@@ -26,7 +26,8 @@ describe('private media cache and audio',()=>{
       expect((await media.get(f.owner,a.id,asset.id)).mimeType).toBe('image/png');
       await expect(media.getFormat(f.owner,a.id,asset.id,false,'mp3')).rejects.toMatchObject({code:'MEDIA_UNSUPPORTED'});
       await f.integrationStore.run(tx=>f.service.projection.apply(tx,a.id,remoteMessage(),f.clock().toISOString(),'message.revoked'));
-      await expect(media.getFormat(f.owner,a.id,asset.id,false,'thumbnail')).rejects.toMatchObject({code:'MEDIA_REVOKED'});
+      expect(await media.getFormat(f.owner,a.id,asset.id,false,'thumbnail')).toEqual(file);
+      expect(await readFile((await media.get(f.owner,a.id,asset.id)).path)).toEqual(encoded.stdout);
     }finally{await f.close();}
   });
   it('serves decodable synthetic OGG/Opus without sending read/played receipts',async()=>{
@@ -41,7 +42,7 @@ describe('private media cache and audio',()=>{
       expect(spawnSync('ffmpeg',['-v','error','-i','pipe:0','-f','null','-'],{input:bytes}).status).toBe(0);
       await media.get(f.owner,a.id,asset.id);expect(f.gateway.calls.filter(c=>c.action==='download')).toHaveLength(1);
       expect(f.gateway.calls.every(c=>!['read','played','send'].includes(c.action))).toBe(true);
-      f.advance(169);await media.cleanup();expect((await f.integrationStore.media(a.id,asset.id))?.cacheKey).toBeNull();
+      f.advance(169);await media.cleanup();expect((await f.integrationStore.media(a.id,asset.id))?.cacheKey).not.toBeNull();
     }finally{await f.close();}
   });
   it('prevents cache publication when revocation races download and releases reservations after errors',async()=>{

@@ -8,7 +8,7 @@ import { pwaStore } from './store.js';
 import { AccountEvents } from './sse.js';
 import { ReceiptService, WahaReceiptGateway, type ReceiptGateway } from './receipts.js';
 
-export function registerPwa(app:FastifyInstance,connection:Connection,config:Config,service:ConnectionService,identity:(req:FastifyRequest)=>Promise<{id:string}|undefined>,clock:()=>Date,receiptGateway?:ReceiptGateway){
+export function registerPwa(app:FastifyInstance,connection:Connection,config:Config,service:ConnectionService,identity:(req:FastifyRequest)=>Promise<{id:string}|undefined>,clock:()=>Date,receiptGateway?:ReceiptGateway,onPreferencesUpdated?:()=>Promise<void>){
   const store=pwaStore(connection.db),events=new AccountEvents(store);
   const receipts=new ReceiptService(store,service,receiptGateway??new WahaReceiptGateway(config.integration),()=>clock().toISOString());
   service.onReceiptJob=job=>receipts.process(job);
@@ -18,7 +18,8 @@ export function registerPwa(app:FastifyInstance,connection:Connection,config:Con
   app.post('/api/preferences',async req=>{
     const id=await owner(req),p=preferencesSchema.parse(req.body);
     if((p.sendReadReceipts||p.sendPlayedReceipts)&&(!config.integration.receiptsEnabled||!config.integration.enabled))throw new IntegrationError('CAPABILITY_UNSUPPORTED');
-    await store.setPreferences(id,p.sendReadReceipts,p.sendPlayedReceipts,clock().toISOString());
+    await store.setPreferences(id,p.sendReadReceipts,p.sendPlayedReceipts,clock().toISOString(),p);
+    await onPreferencesUpdated?.();
     return {...await store.preferences(id),receiptsAvailable:!!config.integration.receiptsEnabled&&config.integration.enabled};
   });
   app.post<{Params:{accountId:string;conversationId:string}}>('/api/accounts/:accountId/conversations/:conversationId/local-read',async(req,reply)=>{

@@ -1,5 +1,6 @@
 import {it,expect} from 'vitest';
 import {mkdir,writeFile,readdir,readFile} from 'node:fs/promises';
+import {utimes} from 'node:fs/promises';
 import {join} from 'node:path';
 import {randomBytes,randomUUID} from 'node:crypto';
 import {integrationFixture,remoteMessage} from './integration-fixture.js';
@@ -78,7 +79,7 @@ it('does not apply a verification snapshot over a newer connection observation',
   }finally{await f.close();}
 });
 
-it('reclaims crash remnants before acquisition and preserves referenced files and unrelated entries',async()=>{
+it('reclaims crash remnants after a safety period and preserves referenced files and unrelated entries',async()=>{
   const f=await integrationFixture();try{
     const a=await f.connect(),cfg={...f.config.integration,mediaMaxBytes:1024,cacheMaxBytes:1024};
     await mkdir(cfg.mediaDirectory,{recursive:true});
@@ -90,13 +91,18 @@ it('reclaims crash remnants before acquisition and preserves referenced files an
     const asset=(await f.integrationStore.messageMedia(a.id,m.id))!;
     const file=await media.get(f.owner,a.id,asset.id);
     expect(await readFile(file.path)).toEqual(f.gateway.bytes);
-    expect(await readdir(cfg.mediaDirectory)).not.toContain(orphan);
+    expect(await readdir(cfg.mediaDirectory)).toContain(orphan);
     const lateOrphan=randomUUID();await writeFile(join(cfg.mediaDirectory,lateOrphan),Buffer.from('abandoned temporary file'));
+    await utimes(join(cfg.mediaDirectory,orphan),f.clock(),f.clock());
+    await utimes(join(cfg.mediaDirectory,lateOrphan),f.clock(),f.clock());
     await media.cleanup();
+    expect(await readdir(cfg.mediaDirectory)).toContain(lateOrphan);
+    f.advance(25);await media.cleanup();
+    expect(await readdir(cfg.mediaDirectory)).not.toContain(orphan);
     expect(await readdir(cfg.mediaDirectory)).toEqual(expect.arrayContaining([other,directory]));
     expect(await readdir(cfg.mediaDirectory)).not.toContain(lateOrphan);
     expect(await readFile(file.path)).toEqual(f.gateway.bytes);
-    f.advance(169);await media.cleanup();expect((await f.integrationStore.media(a.id,asset.id))?.cacheKey).toBeNull();
+    f.advance(169);await media.cleanup();expect((await f.integrationStore.media(a.id,asset.id))?.cacheKey).not.toBeNull();
   }finally{await f.close();}
 });
 

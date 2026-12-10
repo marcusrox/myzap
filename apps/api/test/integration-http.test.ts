@@ -42,7 +42,10 @@ describe('integration HTTP boundaries',()=>{
       expect((await app.inject({url:media,headers:{cookie:own,range:'bytes=999-1000'}})).statusCode).toBe(416);
       const head=await app.inject({method:'HEAD',url:media,headers:{cookie:own}});expect(head.statusCode).toBe(200);expect(head.body).toBe('');
       await f.integrationStore.run(tx=>f.service.projection.apply(tx,a.id,remoteMessage({externalId:'M0',aliases:['M0']}),f.clock().toISOString(),'message.revoked'));
-      expect((await app.inject({url:media,headers:{cookie:own}})).statusCode).toBe(410);
+      expect((await app.inject({url:media,headers:{cookie:own}})).statusCode).toBe(200);
+      expect((await app.inject({url:media,headers:{cookie:foreign}})).statusCode).toBe(404);
+      const preserved=(await app.inject({url:base+'?limit=100',headers:{cookie:own}})).json().items.find(m=>m.mediaId===asset!.id);
+      expect(preserved).toMatchObject({contentState:'revoked',mediaArchived:true,body:null});
     }finally{await app.close();await f.close();}
   });
 });

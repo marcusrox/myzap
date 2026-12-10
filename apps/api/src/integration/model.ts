@@ -14,7 +14,7 @@ export interface SyncState { accountId:string; status:string; coverage:string; p
 export interface RemoteSession { name:string; status:string; metadata:Record<string,unknown>; pairingCode:boolean }
 export interface EncryptedAddon {payload:Buffer;iv:Buffer;senders:string[];originalSenders:string[]}
 export interface RemoteConversation { externalId:string; name:string|null; kind:string; activityAt:string;nameRank?:number;aliases?:string[] }
-export interface RemoteMessage { externalId:string; aliases:string[]; chatId:string; direction:string|null; participant:string|null; type:string; body:string|null; sentAt:string|null; replyTo:string|null; mimeType:string|null; ack:number|null; unsupported:boolean;contentUnavailable?:boolean;encryptedAddon?:EncryptedAddon;chatAliases?:string[];chatName?:string|null;conversationKind?:string;participantName?:string|null;participantAliases?:string[] }
+export interface RemoteMessage { externalId:string; aliases:string[]; chatId:string; direction:string|null; participant:string|null; type:string; body:string|null; sentAt:string|null; replyTo:string|null; mimeType:string|null; ack:number|null; unsupported:boolean;contentUnavailable?:boolean;encryptedAddon?:EncryptedAddon;chatAliases?:string[];chatName?:string|null;chatNameRank?:number;conversationKind?:string;participantName?:string|null;participantAliases?:string[] }
 export interface QrChallenge { qr:{mimeType:'image/png';dataBase64:string}; expiresAt:string|null }
 export interface CodeChallenge { code:string;expiresAt:string|null }
 export interface SessionConfiguration { name:string; start:false; config:{metadata:Record<string,string>;webhooks:{url:string;events:string[];hmac:{key:string};retries:{delaySeconds:number;attempts:number;policy:'exponential'}}[]} }

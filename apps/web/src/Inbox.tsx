@@ -3,6 +3,7 @@ import type { ConversationItem, ConversationPage, MessageItem, MessagePage, Rece
 import { api } from './api.js';
 import { Icon } from './Icon.js';
 import { Avatar } from './Avatar.js';
+import {MediaSettings} from './MediaSettings.js';
 import { ImageMessage } from './ImageMessage.js';
 import {Composer,NewConversation,sendErrors,type Draft} from './Composer.js';
 
@@ -255,21 +256,21 @@ export function Inbox({account,onConversationChange,onOpenSettings,onLogout,rend
     if(!root||!end||!conversationCursor||loading||loadingMore||refreshingList||moreError||!online)return;
     const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting))void moreConversations();},{root,rootMargin:'0px 0px 180px 0px',threshold:0});observer.observe(end);return()=>observer.disconnect();
   },[conversationCursor,loading,loadingMore,refreshingList,moreError,online,selected?.id,moreConversations]);
-  async function togglePreference(key:'sendReadReceipts'|'sendPlayedReceipts'){
+  async function togglePreference(key:'sendReadReceipts'|'sendPlayedReceipts'|'downloadDirectMedia'|'downloadGroupMedia'){
     if(!preferences||busy)return;
     if(key==='sendPlayedReceipts'&&!preferences.sendPlayedReceipts&&!window.confirm('Confirmar reprodução também confirma a leitura daquele áudio. Deseja ativar?'))return;
     setBusy(true);setPreferenceError('');suppressAutomatic.current=new Set(messages.map(m=>m.id));
-    try{const next=await request<UserPreferences>('/preferences',{sendReadReceipts:preferences.sendReadReceipts,sendPlayedReceipts:preferences.sendPlayedReceipts,[key]:!preferences[key]});setPreferences(next);prefs.current=next;if(next.sendPlayedReceipts)for(const audio of document.querySelectorAll('audio'))if(!audio.paused){const id=audio.closest<HTMLElement>('[data-message-id]')?.dataset.messageId;if(id)played.current.add(id+':'+next.revision);}}
+    try{const next=await request<UserPreferences>('/preferences',{sendReadReceipts:preferences.sendReadReceipts,sendPlayedReceipts:preferences.sendPlayedReceipts,downloadDirectMedia:preferences.downloadDirectMedia??true,downloadGroupMedia:preferences.downloadGroupMedia??false,[key]:!(preferences[key]??(key==='downloadDirectMedia'))});setPreferences(next);prefs.current=next;if(next.sendPlayedReceipts)for(const audio of document.querySelectorAll('audio'))if(!audio.paused){const id=audio.closest<HTMLElement>('[data-message-id]')?.dataset.messageId;if(id)played.current.add(id+':'+next.revision);}}
     catch{setPreferenceError('Não foi possível salvar a preferência. Tente novamente.');}finally{setBusy(false);}
   }
   return <section className={`inbox ${selected?'has-selection':''}`} aria-label="Conversas">
-    {renderSettings?.(<section className="receipt-settings" aria-labelledby="receipt-settings-title"><h3 id="receipt-settings-title" className="settings-section-title"><Icon name="checks"/>Confirmações no WhatsApp</h3><p>Abrir conversas e ouvir áudios não envia confirmações por padrão.</p>
+    {renderSettings?.(<><MediaSettings account={account} preferences={preferences} busy={busy} online={online} onToggle={key=>void togglePreference(key)}/><section className="receipt-settings" aria-labelledby="receipt-settings-title"><h3 id="receipt-settings-title" className="settings-section-title"><Icon name="checks"/>Confirmações no WhatsApp</h3><p>Abrir conversas e ouvir áudios não envia confirmações por padrão.</p>
       <label><input type="checkbox" checked={preferences?.sendReadReceipts??false} disabled={!preferences?.receiptsAvailable||busy||!online} onChange={()=>void togglePreference('sendReadReceipts')}/>Confirmar novas visualizações</label>
       <label><input type="checkbox" checked={preferences?.sendPlayedReceipts??false} disabled={!preferences?.receiptsAvailable||busy||!online} onChange={()=>void togglePreference('sendPlayedReceipts')}/>Confirmar reprodução e leitura daquele áudio</label>
       {!preferences?.receiptsAvailable&&<p>O envio de confirmações ainda não está disponível.</p>}
       {!online&&<p>Conecte-se à internet para alterar as confirmações.</p>}
       {preferenceError&&<p className="error" role="alert">{preferenceError}</p>}
-    </section>,<section className="history-settings" aria-labelledby="history-settings-title"><h3 id="history-settings-title" className="settings-section-title"><Icon name="clock"/>Histórico</h3><p className="hint">As mensagens novas chegam automaticamente. Use esta opção se faltarem conversas ou mensagens, ou para tentar novamente após uma falha. A busca respeita os limites atuais de importação.</p><p className="settings-history-status" role={online&&(syncAction==='failed'||refreshError||syncAction==='idle'&&syncStatus==='failed')?'alert':'status'}>{online&&syncFeedback?syncFeedback:history.label}</p>
+    </section></>,<section className="history-settings" aria-labelledby="history-settings-title"><h3 id="history-settings-title" className="settings-section-title"><Icon name="clock"/>Histórico</h3><p className="hint">As mensagens novas chegam automaticamente. Use esta opção se faltarem conversas ou mensagens, ou para tentar novamente após uma falha. A busca respeita os limites atuais de importação.</p><p className="settings-history-status" role={online&&(syncAction==='failed'||refreshError||syncAction==='idle'&&syncStatus==='failed')?'alert':'status'}>{online&&syncFeedback?syncFeedback:history.label}</p>
       <button className="secondary sync-history" disabled={busy||!online||syncInProgress} onClick={async()=>{if(busy||!online||syncInProgress)return;syncAttempt.current++;setBusy(true);setSyncAction('requesting');try{await request(`/accounts/${account}/sync`,{});syncAttempt.current++;setSyncAction('queued');void refresh();}catch{setSyncAction('failed');}finally{setBusy(false);}}}><Icon name="refresh" className={syncInProgress?'is-spinning':''}/><span>Sincronizar agora</span></button>
     </section>)}
     <aside className="conversation-list" aria-label="Conversas"><div className="conversation-list-body">
@@ -299,7 +300,7 @@ export function Inbox({account,onConversationChange,onOpenSettings,onLogout,rend
           <div className="message-content">
           {selected.kind==='group'&&m.direction!=='outgoing'&&m.participant&&!joinedBefore&&<p className="participant">{m.participantName??m.participant}</p>}
           {m.replyTo&&!['reaction','comment'].includes(m.type)&&<MessageQuote message={m} messages={messages} account={account}/>}
-          {m.contentState==='revoked'?<p className="muted">Mensagem apagada</p>:['reaction','comment'].includes(m.type)?<>
+          {m.contentState==='revoked'?<><p className="muted">{m.mediaArchived?'Mensagem apagada no WhatsApp · Mídia preservada':'Mensagem apagada'}</p>{m.mediaArchived&&m.mediaId&&<>{m.type==='image'?<ImageMessage account={account} mediaId={m.mediaId}/>:m.type==='audio'?<AudioMessage message={m} account={account} playbackConsent={()=>null} onPlayed={()=>{}}/>:<a href={`/api/accounts/${account}/media/${m.mediaId}`} target="_blank" rel="noopener noreferrer">Baixar mídia preservada</a>}</>}</>:['reaction','comment'].includes(m.type)?<>
             <p>{m.type==='reaction'?(m.body===null?'Reação a uma publicação':m.body===''?'Reação removida':`Reação ${m.body}`):'Comentário em uma publicação'}</p>
             {m.type==='comment'&&m.body!==null&&<p className="message-body">{m.body}</p>}
             {m.body===null&&<p className="muted">{m.type==='reaction'?'Emoji indisponível.':'Texto do comentário indisponível.'}</p>}

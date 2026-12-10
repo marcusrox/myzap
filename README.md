@@ -9,6 +9,55 @@ fixo em 07/12/2026. Evidências e limites estão em docs/ETAPA_3.md. Implantaç�
 fica para depois. A etapa 4 entrega conversas, áudio, SSE e PWA em homologação
 móvel. Notificações e envio permanecem na etapa 5.
 
+## Nomes de contatos comerciais
+
+Para conversas diretas, o MyZap também lê o nome comercial em
+`_data.Info.VerifiedName.Details.verifiedName` das mensagens recebidas pelo GOWS,
+mesmo quando `name` e `pushname` estão vazios na consulta de contato. O nome salvo
+na agenda tem prioridade sobre esse nome comercial, que tem prioridade sobre o
+nome de perfil. Mensagens enviadas e participantes de grupos não renomeiam a
+conversa com esse campo.
+
+## Arquivo permanente de mídias
+
+Originais baixados ficam em `data/media/<id-da-conta-whatsapp>/<id-do-arquivo>`,
+sem prazo de validade e sem exclusão para liberar espaço. Mensagens apagadas no
+WhatsApp mantêm os originais já guardados, identificados como **Mídia preservada**;
+arquivos que não foram baixados antes da exclusão não são recuperados. Conteúdos
+de visualização única continuam fora do arquivo.
+
+Em Configurações → Mídias e armazenamento, cada usuário controla o download
+automático de conversas individuais (ativado inicialmente) e de grupos (desativado).
+A fila persistente inclui mídias antigas conhecidas pelo MyZap. Desativar cancela
+downloads pendentes da categoria; transferências em andamento terminam e arquivos
+guardados permanecem. Falhas temporárias têm novas tentativas com intervalo crescente;
+mídias indisponíveis ou acima do limite podem ser tentadas novamente pela interface.
+Não é possível garantir recuperação do que o WhatsApp/WAHA não disponibilizar mais.
+
+`MEDIA_MAX_BYTES` limita cada original (padrão: 25 MiB). O espaço total dos originais
+é limitado pelo disco: quando ele enche, o MyZap informa o problema e mantém a fila
+pendente, preservando os arquivos existentes. `MEDIA_CACHE_MAX_BYTES` (250 MiB) e
+`MEDIA_CACHE_TTL_HOURS` (168 horas) agora se aplicam apenas a miniaturas e conversões.
+O arquivamento não envia confirmações de leitura ou reprodução.
+
+A manutenção verifica arquivos referenciados ausentes para nova tentativa de
+download e remove somente arquivos sem referência com mais de 24 horas de idade,
+registrando cada remoção. Não segue diretórios simbólicos nem apaga arquivos com
+nomes fora do formato gerenciado pelo MyZap.
+
+Atualize com a API parada, fazendo primeiro um backup completo:
+
+```powershell
+pnpm exec tsx apps/api/src/cli.ts backup-all --db ./data/myzap.sqlite --destination ./backups/before-media-archive
+pnpm db:migrate --db ./data/myzap.sqlite
+pnpm exec tsx apps/api/src/cli.ts migrate-media --db ./data/myzap.sqlite
+```
+
+A migration `011_media_archive` cria preferências e fila e remove a validade dos
+originais existentes. `migrate-media` transfere os arquivos antigos para as pastas
+por conta; é retomável, preserva os identificadores e recusa arquivos conflitantes.
+A API também conclui essa migração antes de iniciar os workers.
+
 ## Avatares de contatos e grupos
 
 A lista de conversas e o cabeçalho exibem as fotos disponíveis na sessão WAHA.
@@ -147,7 +196,8 @@ Ao tocar na prévia, o visualizador carrega o original. Use os botões de zoom
 (até 4×), toque duplo ou as teclas `+`, `-` e `0`; role para explorar a imagem
 ampliada. Feche com o botão × ou Escape para voltar à conversa. Falhas de
 carregamento permitem tentar novamente. A geração e a consulta de miniaturas
-respeitam as permissões, a revogação e os limites do cache de mídia existente.
+respeitam as permissões e os limites do cache de derivados. Originais já guardados
+continuam acessíveis após exclusão da mensagem no WhatsApp.
 
 Citações de fotos exibem uma miniatura que também abre o visualizador, mesmo
 quando o original está fora da página de mensagens carregada. Originais apagados
@@ -250,9 +300,9 @@ receber recibos não envia confirmações novas.
 
 Listas paginadas são lidas do banco local. POST /api/accounts/:id/sync agenda sync
 limitado e repetível; etapas posteriores habilitam scheduler automático. API de
-mídia exige proprietário, suporta HEAD/Range, tem quota/TTL e bloqueia origem externa,
-redirects e conteúdo revogado. O cache fica no volume e pode ser reconstruído quando
-o provedor ainda tiver o arquivo. Nenhum endpoint de leitura envia read/played.
+mídia exige proprietário, suporta HEAD/Range e bloqueia downloads de origens não
+autorizadas e redirects. Originais são permanentes; quota e TTL se aplicam aos
+derivados. Nenhum endpoint de leitura envia read/played.
 
 HMAC por sessão é derivado de WAHA_WEBHOOK_HMAC_MASTER_KEY (32 bytes em 64 hex) com
 contexto v1 estável. Guarde esse segredo separadamente do banco e restaure ambos;
@@ -288,8 +338,17 @@ sobrescritos. Restauração valida integridade e chaves estrangeiras, preserva a
 e exige destino novo. Depois altere DATABASE_PATH para o arquivo restaurado,
 confira migrations e reinicie. Isso também mantém o arquivo anterior disponível
 para reversão. Mensagens, tarefas e referências de mídia estão no banco. Arquivos
-do cache privado não entram no backup SQLite; podem ser reconstruídos quando ainda
-disponíveis no provedor. Preserve também o segredo mestre HMAC, fora do banco.
+do arquivo de mídia não entram no backup SQLite. Para preservar os originais,
+use `backup-all` com a API parada: ele copia banco e mídias, verifica cada cópia por
+SHA-256 e gera `manifest.json` somente ao concluir. Destino existente é recusado;
+sem manifesto, o backup está incompleto. Arquivos referenciados ausentes interrompem
+o backup para que a perda seja investigada.
+
+Para restaurar um backup completo, pare a API, use `db:restore` sobre o
+`myzap.sqlite` do pacote para um banco novo e copie a pasta `media` do pacote para
+uma pasta nova. Configure `DATABASE_PATH` e `MEDIA_DIRECTORY` para esses destinos;
+confira migrations antes de iniciar. Mantenha o pacote e os caminhos anteriores
+até verificar a restauração. Preserve também o segredo mestre HMAC, fora do banco.
 
 ## Verificação
 

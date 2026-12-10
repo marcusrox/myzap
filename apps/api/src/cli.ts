@@ -9,6 +9,9 @@ import { repairConversations } from './integration/repair.js';
 import { repairParticipants } from './integration/repair-participants.js';
 import { repairMessageKinds } from './integration/repair-message-kinds.js';
 import { repairAddonContent } from './integration/repair-addon-content.js';
+import {backupMediaArchive} from './integration/archive-backup.js';
+import {migrateMediaFiles} from './integration/media-files.js';
+import {integrationStore} from './integration/store.js';
 
 async function hiddenPassword(prompt: string): Promise<string> {
   if (!process.stdin.isTTY) throw new Error('Redefinição de senha exige terminal interativo.');
@@ -33,7 +36,7 @@ async function main() {
     db: { type: 'string' }, source: { type: 'string' }, destination: { type: 'string' }, email: { type: 'string' },
   } });
   const command = positionals[0];
-  if (positionals.length !== 1 || !['migrate', 'backup', 'restore', 'invite', 'reset-password','repair-conversations','repair-participants','repair-message-kinds','repair-addon-content'].includes(command ?? '')) throw new Error('Comando inválido. Consulte o README.');
+  if (positionals.length !== 1 || !['migrate', 'backup','backup-all','migrate-media', 'restore', 'invite', 'reset-password','repair-conversations','repair-participants','repair-message-kinds','repair-addon-content'].includes(command ?? '')) throw new Error('Comando inválido. Consulte o README.');
   if (command === 'restore') {
     if (!values.source || !values.destination) throw new Error('Informe --source e --destination.');
     await restoreDatabase(resolve(values.source), resolve(values.destination));
@@ -49,8 +52,13 @@ async function main() {
   let connection: ReturnType<typeof openDatabase> | undefined;
   try {
     connection = openDatabase(path);
+    if(command==='backup-all'){
+      if(!values.destination)throw new Error('Informe --destination.');
+      console.log(JSON.stringify(await backupMediaArchive(connection,path,config.integration.mediaDirectory,values.destination)));return;
+    }
     if (command === 'migrate') { await migrate(connection); console.log('Migrations atualizadas.'); return; }
     if (!await isReady(connection)) throw new Error('Execute db:migrate antes do comando administrativo.');
+    if(command==='migrate-media'){console.log(JSON.stringify(await migrateMediaFiles(integrationStore(connection.db),config.integration.mediaDirectory)));return;}
     if(command==='repair-conversations'){console.log(JSON.stringify(await repairConversations(connection,config)));return;}
     if(command==='repair-participants'){console.log(JSON.stringify(await repairParticipants(connection,config)));return;}
     if(command==='repair-message-kinds'){console.log(JSON.stringify(await repairMessageKinds(connection)));return;}

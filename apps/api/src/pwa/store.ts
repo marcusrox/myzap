@@ -9,7 +9,7 @@ export interface PwaStore {
   run<T>(fn:(store:PwaStore,integration:IntegrationStore)=>Promise<T>):Promise<T>;
   revision(account:string):Promise<number>;
   preferences(owner:string):Promise<Omit<UserPreferences,'receiptsAvailable'>>;
-  setPreferences(owner:string,read:boolean,played:boolean,now:string):Promise<void>;
+  setPreferences(owner:string,read:boolean,played:boolean,now:string,downloads?:{downloadDirectMedia?:boolean;downloadGroupMedia?:boolean}):Promise<void>;
   seen(account:string,message:string):Promise<string|null>;
   markSeen(account:string,ids:string[],now:string):Promise<void>;
   summary(account:string,conversation:string):Promise<{unreadCount:number;preview:string|null}>;
@@ -27,8 +27,8 @@ export function pwaStore(db:Kysely<Database>):PwaStore {
   const store:PwaStore={
     run:fn=>db.transaction().execute(tx=>fn(pwaStore(tx),integrationStore(tx))),
     async revision(account){return (await db.selectFrom('account_ui_state').select('revision').where('account_id','=',account).executeTakeFirst())?.revision??0;},
-    async preferences(owner){const p=await db.selectFrom('user_preferences').selectAll().where('user_id','=',owner).executeTakeFirstOrThrow();return {sendReadReceipts:!!p.send_read_receipts,sendPlayedReceipts:!!p.send_played_receipts,revision:p.revision};},
-    async setPreferences(owner,read,played,now){await db.updateTable('user_preferences').set(eb=>({send_read_receipts:read?1:0,send_played_receipts:played?1:0,revision:eb('revision','+',1),updated_at:now})).where('user_id','=',owner).execute();},
+    async preferences(owner){const p=await db.selectFrom('user_preferences').selectAll().where('user_id','=',owner).executeTakeFirstOrThrow();return {downloadDirectMedia:!!p.download_direct_media,downloadGroupMedia:!!p.download_group_media,sendReadReceipts:!!p.send_read_receipts,sendPlayedReceipts:!!p.send_played_receipts,revision:p.revision};},
+    async setPreferences(owner,read,played,now,downloads){await db.updateTable('user_preferences').set(eb=>({send_read_receipts:read?1:0,send_played_receipts:played?1:0,...(downloads?.downloadDirectMedia===undefined?{}:{download_direct_media:downloads.downloadDirectMedia?1:0}),...(downloads?.downloadGroupMedia===undefined?{}:{download_group_media:downloads.downloadGroupMedia?1:0}),revision:eb('revision','+',1),updated_at:now})).where('user_id','=',owner).execute();},
     async seen(account,message){return (await db.selectFrom('local_read_states').select('seen_at').where('account_id','=',account).where('message_id','=',message).executeTakeFirst())?.seen_at??null;},
     async markSeen(account,ids,now){for(const id of ids){const m=await integrationStore(db).messageById(account,id);if(!m)continue;const c=await integrationStore(db).conversationById(account,m.conversationId);if(!c)continue;const copies=await db.selectFrom('messages').select('id').where('account_id','=',account).where('conversation_id','in',conversationMembers(db,account,c.id)).where('external_id','=',m.externalId).execute();for(const copy of copies)await db.insertInto('local_read_states').values({account_id:account,message_id:copy.id,seen_at:now}).onConflict(oc=>oc.doNothing()).execute();}},
     async summary(account,conversation){

@@ -9,6 +9,7 @@ import { integrationStore } from './store.js';
 import { ConnectionService } from './service.js';
 import { MediaService } from './media.js';
 import { AvatarService } from './avatars.js';
+import {MediaArchive} from './archive.js';
 import { WahaGateway } from './gateway.js';
 import { SyncScheduler } from './scheduler.js';
 import { decodeCursor, encodeCursor } from './security.js';
@@ -22,7 +23,7 @@ import type {TextGateway} from '../outbound/gateway.js';
 const statuses:Record<string,number>={INVALID_REQUEST:400,INVALID_CURSOR:400,INVALID_EVENT:400,EVENT_CONFLICT:400,INVALID_SIGNATURE:401,AUTH_REQUIRED:401,RESOURCE_NOT_FOUND:404,
   CONNECTION_NOT_READY:409,UNMANAGED_ACCOUNT:409,CHALLENGE_NOT_READY:409,SESSION_CONFLICT:409,MEDIA_NOT_READY:409,MEDIA_REVOKED:410,
   CAPABILITY_UNSUPPORTED:422,ADDITIONAL_AUTH_REQUIRED:422,MEDIA_UNSUPPORTED:422,MEDIA_TOO_LARGE:413,RATE_LIMITED:429,
-  PROVIDER_UNAVAILABLE:502,PROVIDER_UNAUTHORIZED:502,PROVIDER_RESPONSE_INVALID:502,PROVIDER_TIMEOUT:504,MEDIA_UNAVAILABLE:502,MEDIA_CACHE_FULL:503,RECEIPT_CONSENT_REQUIRED:409,
+  PROVIDER_UNAVAILABLE:502,PROVIDER_UNAUTHORIZED:502,PROVIDER_RESPONSE_INVALID:502,PROVIDER_TIMEOUT:504,MEDIA_UNAVAILABLE:502,MEDIA_CACHE_FULL:503,MEDIA_STORAGE_FULL:507,RECEIPT_CONSENT_REQUIRED:409,
   INTEGRATION_DISABLED:503,PROVISIONING_DISABLED:503,DATABASE_UNAVAILABLE:503,SEND_KEY_CONFLICT:409,SEND_ALREADY_STARTED:409,QUOTE_UNAVAILABLE:409,PHONE_NOT_REGISTERED:422,SEND_REJECTED:422,SEND_RESULT_UNKNOWN:409};
 export function sendIntegrationError(error:IntegrationError,reply:FastifyReply){
   if(error.retryAfterSeconds)reply.header('Retry-After',error.retryAfterSeconds);
@@ -37,11 +38,12 @@ const displayName=(c:{name:string|null;kind:string;externalId:string})=>c.name??
 export function registerIntegration(app:FastifyInstance,config:Config,connection:Connection,identity:(req:FastifyRequest)=>Promise<{id:string}|undefined>,options:{gateway?:Gateway;clock?:()=>Date;autoWorker?:boolean;receiptGateway?:ReceiptGateway;textGateway?:TextGateway;sessionHash?:(req:FastifyRequest)=>string}={}){
   const clock=options.clock??(()=>new Date());const gateway=options.gateway??new WahaGateway(config.integration);
   const service=new ConnectionService(integrationStore(connection.db),config.integration,gateway,clock);
-  const pwa=registerPwa(app,connection,config,service,identity,clock,options.receiptGateway);
+  const pwa=registerPwa(app,connection,config,service,identity,clock,options.receiptGateway,()=>archive.reconcile());
   const outbound=registerOutbound(app,connection,service,identity,options.sessionHash??(()=>''),clock,options.textGateway);
   const scheduler=new SyncScheduler(service,config.scheduler,summary=>app.log.info(summary,'sync scheduler round'));
-  const media=new MediaService(service.store,gateway,config.integration,clock);service.onRevoked=id=>media.invalidate(id);
+  const media=new MediaService(service.store,gateway,config.integration,clock,entry=>app.log.info(entry,'orphan media removed'));service.onRevoked=id=>media.invalidate(id);
   const avatars=new AvatarService(connection.db,gateway,config.integration.enabled,clock);
+  const archive=new MediaArchive(connection.db,media,service,clock);
   const limits=new Map<string,{n:number;until:number}>();
   function limit(key:string,max:number,seconds:number){
     const now=clock().getTime();for(const [k,v]of limits)if(v.until<=now)limits.delete(k);
@@ -57,6 +59,8 @@ export function registerIntegration(app:FastifyInstance,config:Config,connection
   app.post<{Params:Params}>('/api/accounts/:accountId/connection/pairing-code',async req=>{const owner=await user(req);await service.owned(owner,req.params.accountId);const p=pairing.parse(req.body);limit('pairing:'+req.params.accountId,1,60);return service.code(owner,req.params.accountId,p.phoneNumber);});
   app.post<{Params:Params}>('/api/accounts/:accountId/connection/resume',async(req,reply)=>{const owner=await user(req);await service.owned(owner,req.params.accountId);empty.parse(req.body);limit('resume:'+owner+':'+req.params.accountId,5,600);const result=await service.resume(owner,req.params.accountId);return reply.code(result.account.status==='connected'?200:202).send({accountId:result.account.id,operationId:result.account.currentOperationId,status:result.account.status});});
   app.get<{Params:Params}>('/api/accounts/:accountId/sync',async req=>{const owner=await user(req);await service.owned(owner,req.params.accountId);const s=await service.store.sync(req.params.accountId);return {status:s?.status??'never',lastSuccessAt:s?.lastSuccessAt??null,coverage:s?.coverage??'partial',progress:s?.progress?JSON.parse(s.progress):null,lastError:s?.lastError??null};});
+  app.get<{Params:Params}>('/api/accounts/:accountId/media-archive',async req=>{await service.owned(await user(req),req.params.accountId);return archive.status(req.params.accountId);});
+  app.post<{Params:Params}>('/api/accounts/:accountId/media-archive/retry',async(req,reply)=>{await service.owned(await user(req),req.params.accountId);empty.parse(req.body);limit('archive-retry:'+req.params.accountId,2,60);await archive.retry(req.params.accountId);return reply.code(202).send({status:'pending'});});
   app.post<{Params:Params}>('/api/accounts/:accountId/sync',async(req,reply)=>{const owner=await user(req);empty.parse(req.body);const job=await service.requestSync(owner,req.params.accountId);return reply.code(202).send({jobId:job.id,status:job.status});});
   app.get<{Params:Params}>('/api/accounts/:accountId/conversations',async req=>{const owner=await user(req),a=await service.owned(owner,req.params.accountId),q=query.parse(req.query),cursor=decodeCursor(q.cursor,a.id,'conversations');
     const rows=await service.store.pageConversations(a.id,q.limit+1,cursor),items=rows.slice(0,q.limit),last=items.at(-1),sync=await service.store.sync(a.id);
@@ -72,7 +76,7 @@ export function registerIntegration(app:FastifyInstance,config:Config,connection
       const publication=['reaction','comment'].includes(m.type)&&linked?{id:linked.id,type:linked.type,body:linked.revokedAt?null:linked.body?.slice(0,240)??null,contentState:linked.contentState}:null;
       const quotedAsset=linked&&!linked.revokedAt?await service.store.messageMedia(a.id,linked.id):undefined;
       const quotedMessage=!['reaction','comment'].includes(m.type)&&linked?{id:linked.id,type:linked.type,body:linked.revokedAt?null:linked.body?.slice(0,240)??null,contentState:linked.revokedAt?'revoked':linked.contentState,mediaId:quotedAsset?.status==='revoked'?null:quotedAsset?.id??null}:null;
-      return {id:m.id,direction:m.direction,participant:m.participant,participantName:m.direction==='outgoing'?'Você':m.participant?names.get(m.participant)??null:null,type:m.type,contentState:m.contentState,body:m.body,sentAt:m.sentAt,editedAt:m.editedAt,revokedAt:m.revokedAt,ack:m.ack,ackError:m.ackError,replyTo:linked?.id??m.replyTo,quotedMessage,publication,reactions:reactions.get(m.id)??[],comments:comments.get(m.id)??[],mediaId:asset?.id??null,mimeType:asset?.mimeType??null,seenAt:await pwa.store.seen(a.id,m.id)};
+      return {id:m.id,direction:m.direction,participant:m.participant,participantName:m.direction==='outgoing'?'Você':m.participant?names.get(m.participant)??null:null,type:m.type,contentState:m.contentState,body:m.body,sentAt:m.sentAt,editedAt:m.editedAt,revokedAt:m.revokedAt,ack:m.ack,ackError:m.ackError,replyTo:linked?.id??m.replyTo,quotedMessage,publication,reactions:reactions.get(m.id)??[],comments:comments.get(m.id)??[],mediaArchived:!!m.revokedAt&&!!asset?.cacheKey&&asset.status==='cached',mediaId:asset?.id??null,mimeType:asset?.mimeType??null,seenAt:await pwa.store.seen(a.id,m.id)};
     }));
     return {conversation:{id:c.id,name:c.name,kind:c.kind,displayName:displayName(c)},items:values,nextCursor:rows.length>q.limit&&last?encodeCursor(a.id,resource,[last.sentAt!,last.id]):null,coverage:(await service.store.sync(a.id))?.coverage??'partial'};});
   app.get<{Params:Params}>('/api/accounts/:accountId/conversations/:conversationId/avatar',async(req,reply)=>{
@@ -105,7 +109,7 @@ export function registerIntegration(app:FastifyInstance,config:Config,connection
     });
   });
   let maintenance:ReturnType<typeof setInterval>|undefined;
-  app.addHook('onReady',async()=>{if(options.autoWorker!==false){service.start();scheduler.start();maintenance=setInterval(()=>{void media.cleanup().catch(()=>{});},60000);maintenance.unref();}});
-  app.addHook('onClose',async()=>{clearInterval(maintenance);const stopped=scheduler.stop();media.stop();await Promise.all([service.stop(),stopped,avatars.stop()]);});
-  return {service,media,gateway,scheduler,pwa,outbound};
+  app.addHook('onReady',async()=>{if(!await isReady(connection))return;await media.initialize();if(options.autoWorker!==false){service.start();scheduler.start();await archive.start();maintenance=setInterval(()=>{void media.cleanup().then(result=>{if(result.missingOriginals||result.orphansRemoved)app.log.info(result,'media archive maintenance');}).catch(()=>app.log.error('media archive maintenance failed'));},60000);maintenance.unref();}});
+  app.addHook('onClose',async()=>{clearInterval(maintenance);const stopped=scheduler.stop();media.stop();await Promise.all([service.stop(),stopped,avatars.stop(),archive.stop()]);});
+  return {service,media,gateway,scheduler,pwa,outbound,archive};
 }

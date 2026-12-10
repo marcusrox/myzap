@@ -133,8 +133,8 @@ describe('PWA state and consent',()=>{
       expect(await media.getFormat(f.owner,f.a.id,asset.id,true,'mp3')).toEqual(file);
       await expect(media.getFormat('other',f.a.id,asset.id,false,'mp3')).rejects.toMatchObject({code:'RESOURCE_NOT_FOUND'});
       await f.integrationStore.run(tx=>f.service.projection.apply(tx,f.a.id,remoteMessage(),f.clock().toISOString(),'message.revoked'));
-      await expect(media.getFormat(f.owner,f.a.id,asset.id,false,'mp3')).rejects.toMatchObject({code:'MEDIA_REVOKED'});
-      expect((await f.integrationStore.mediaVariant(f.a.id,asset.id))?.status).toBe('revoked');
+      expect(await media.getFormat(f.owner,f.a.id,asset.id,false,'mp3')).toEqual(file);
+      expect((await f.integrationStore.mediaVariant(f.a.id,asset.id))?.status).toBe('cached');
     }finally{media.stop();await f.close();}
   });
   it('upgrades populated 004 preserving identities and establishes an unread baseline',async()=>{
