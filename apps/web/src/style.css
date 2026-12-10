@@ -25,7 +25,8 @@
 .conversation{gap:11px;padding:9px 14px;min-height:70px;border-bottom:0;position:relative}
 .conversation::after{content:"";position:absolute;bottom:0;left:73px;right:14px;border-bottom:1px solid var(--border)}
 .conversation.active{background:var(--selected)}@media(hover:hover) and (pointer:fine){.conversation:hover:not(:disabled){background:var(--selected)}}
-.avatar{flex-basis:48px;height:48px;border-radius:50%;font-size:20px;background:var(--avatar);color:var(--accent)}
+.avatar{position:relative;overflow:hidden;flex-basis:48px;height:48px;border-radius:50%;font-size:20px;background:var(--avatar);color:var(--accent)}
+.avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit}
 .conversation-copy{gap:3px}.conversation-copy strong{font-size:15px;font-weight:650;line-height:1.35}.conversation-copy small{font-size:13px;line-height:1.35}.conversation-meta{gap:5px;font-size:11px;align-self:stretch;align-content:center}.conversation-meta b{font-size:11px;min-width:20px;line-height:18px;text-align:center;padding:1px 6px;border-radius:12px}
 .conversation-list>.load-more{margin:4px auto;min-height:36px;padding:6px 12px}
 .conversation-view{min-height:0;overflow:hidden}.chat-heading{padding:8px 12px;min-height:58px;flex-shrink:0}.messages{flex:1;height:auto;min-height:0;padding:14px;gap:9px}.message{padding:9px 12px}.message-body{line-height:1.45}.choose-conversation{flex:1;min-height:0}.read-only-note{flex-shrink:0;padding:8px;font-size:10px}

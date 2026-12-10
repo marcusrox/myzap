@@ -8,6 +8,7 @@ import { isReady } from '../persistence/database.js';
 import { integrationStore } from './store.js';
 import { ConnectionService } from './service.js';
 import { MediaService } from './media.js';
+import { AvatarService } from './avatars.js';
 import { WahaGateway } from './gateway.js';
 import { SyncScheduler } from './scheduler.js';
 import { decodeCursor, encodeCursor } from './security.js';
@@ -40,6 +41,7 @@ export function registerIntegration(app:FastifyInstance,config:Config,connection
   const outbound=registerOutbound(app,connection,service,identity,options.sessionHash??(()=>''),clock,options.textGateway);
   const scheduler=new SyncScheduler(service,config.scheduler,summary=>app.log.info(summary,'sync scheduler round'));
   const media=new MediaService(service.store,gateway,config.integration,clock);service.onRevoked=id=>media.invalidate(id);
+  const avatars=new AvatarService(connection.db,gateway,config.integration.enabled,clock);
   const limits=new Map<string,{n:number;until:number}>();
   function limit(key:string,max:number,seconds:number){
     const now=clock().getTime();for(const [k,v]of limits)if(v.until<=now)limits.delete(k);
@@ -73,6 +75,13 @@ export function registerIntegration(app:FastifyInstance,config:Config,connection
       return {id:m.id,direction:m.direction,participant:m.participant,participantName:m.direction==='outgoing'?'Você':m.participant?names.get(m.participant)??null:null,type:m.type,contentState:m.contentState,body:m.body,sentAt:m.sentAt,editedAt:m.editedAt,revokedAt:m.revokedAt,ack:m.ack,ackError:m.ackError,replyTo:linked?.id??m.replyTo,quotedMessage,publication,reactions:reactions.get(m.id)??[],comments:comments.get(m.id)??[],mediaId:asset?.id??null,mimeType:asset?.mimeType??null,seenAt:await pwa.store.seen(a.id,m.id)};
     }));
     return {conversation:{id:c.id,name:c.name,kind:c.kind,displayName:displayName(c)},items:values,nextCursor:rows.length>q.limit&&last?encodeCursor(a.id,resource,[last.sentAt!,last.id]):null,coverage:(await service.store.sync(a.id))?.coverage??'partial'};});
+  app.get<{Params:Params}>('/api/accounts/:accountId/conversations/:conversationId/avatar',async(req,reply)=>{
+    const owner=await user(req),a=await service.owned(owner,req.params.accountId);
+    const c=await service.store.conversationById(a.id,req.params.conversationId);if(!c)throw new IntegrationError('RESOURCE_NOT_FOUND');
+    const avatar=await avatars.get(a,c);
+    if(!avatar)return reply.code(404).send();
+    return reply.type(avatar.mimeType).send(avatar.bytes);
+  });
   app.route<{Params:Params}>({method:['GET','HEAD'],url:'/api/accounts/:accountId/media/:mediaId',handler:async(req,reply)=>{
     const format=z.object({format:z.enum(['original','mp3','thumbnail']).default('original')}).strict().parse(req.query).format;
     const owner=await user(req),file=await media.getFormat(owner,req.params.accountId,req.params.mediaId,req.method==='HEAD',format);let start=0,end=file.size-1;const range=req.headers.range;
@@ -97,6 +106,6 @@ export function registerIntegration(app:FastifyInstance,config:Config,connection
   });
   let maintenance:ReturnType<typeof setInterval>|undefined;
   app.addHook('onReady',async()=>{if(options.autoWorker!==false){service.start();scheduler.start();maintenance=setInterval(()=>{void media.cleanup().catch(()=>{});},60000);maintenance.unref();}});
-  app.addHook('onClose',async()=>{clearInterval(maintenance);const stopped=scheduler.stop();media.stop();await Promise.all([service.stop(),stopped]);});
+  app.addHook('onClose',async()=>{clearInterval(maintenance);const stopped=scheduler.stop();media.stop();await Promise.all([service.stop(),stopped,avatars.stop()]);});
   return {service,media,gateway,scheduler,pwa,outbound};
 }

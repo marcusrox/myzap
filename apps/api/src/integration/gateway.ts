@@ -6,6 +6,19 @@ import type {RemoteMessage} from './model.js';
 import {recoverAddon} from './addon-crypto.js';
 export type HttpTransport=(url:string,init:RequestInit)=>Promise<Response>;
 const enc=encodeURIComponent;
+export function validateAvatarUrl(base:string,value:string):URL {
+  let u:URL;try{u=new URL(value);}catch{throw new IntegrationError('PROVIDER_RESPONSE_INVALID');}
+  if(u.origin===base)return validateMediaUrl(base,value);
+  if(u.protocol!=='https:'||u.port||u.username||u.password||u.hash||
+    !['whatsapp.net','fbcdn.net'].some(domain=>u.hostname.endsWith('.'+domain)))throw new IntegrationError('PROVIDER_RESPONSE_INVALID');
+  return u;
+}
+export function avatarMime(bytes:Buffer):string {
+  if(bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))return 'image/png';
+  if(bytes[0]===255&&bytes[1]===216&&bytes[2]===255)return 'image/jpeg';
+  if(bytes.toString('ascii',0,4)==='RIFF'&&bytes.toString('ascii',8,12)==='WEBP')return 'image/webp';
+  throw new IntegrationError('MEDIA_UNSUPPORTED');
+}
 export function validateMediaUrl(base:string,value:string):URL {
   let u:URL;try{u=new URL(value);}catch{throw new IntegrationError('PROVIDER_RESPONSE_INVALID');}
   let decoded:string;try{decoded=decodeURIComponent(u.pathname);}catch{throw new IntegrationError('PROVIDER_RESPONSE_INVALID');}
@@ -110,6 +123,35 @@ export class WahaGateway implements Gateway {
   async listMessages(a:ManagedAccount,chatId:string,offset:number,limit:number){
     this.authorize(a);const value=await this.json(`/api/${enc(a.externalSessionId)}/chats/${enc(chatId)}/messages?limit=${limit}&offset=${offset}&downloadMedia=false`,'GET');
     if(!Array.isArray(value))throw new IntegrationError('PROVIDER_RESPONSE_INVALID');return value.map(v=>normalizeMessage({...record(v),chatId}));
+  }
+  async getConversationAvatar(a:ManagedAccount,c:Conversation){
+    this.authorize(a);if(c.accountId!==a.id||!['group','direct'].includes(c.kind))throw new IntegrationError('RESOURCE_NOT_FOUND');
+    let id=c.remoteExternalId??c.externalId;
+    if(c.kind==='direct'&&id.endsWith('@lid')){
+      const mapping=record(await this.json(`/api/${enc(a.externalSessionId)}/lids/${enc(id)}`,'GET'));
+      if(mapping.lid===id&&typeof mapping.pn==='string'&&/^\d+@c\.us$/.test(mapping.pn))id=mapping.pn;
+    }
+    const metadata=record(await this.json(c.kind==='group'?`/api/${enc(a.externalSessionId)}/groups/${enc(id)}/picture?refresh=false`:
+      `/api/contacts/profile-picture?session=${enc(a.externalSessionId)}&contactId=${enc(id)}&refresh=false`,'GET'));
+    const value=c.kind==='group'?metadata.url:metadata.profilePictureURL;
+    if(value===null||value===undefined||value==='')return null;
+    if(typeof value!=='string')throw new IntegrationError('PROVIDER_RESPONSE_INVALID');
+    const url=validateAvatarUrl(this.config.baseUrl,value);
+    let bytes:Buffer;
+    if(url.origin===this.config.baseUrl){
+      const downloaded=await this.request(url.pathname,'GET',undefined,512*1024);
+      if(!downloaded)return null;bytes=downloaded;
+    }else{
+      try{
+        // CDN requests never receive the WAHA key, cookies, or redirect credentials.
+        const signal=AbortSignal.any([AbortSignal.timeout(10000),this.abort.signal]);
+        const response=await this.transport(url.href,{method:'GET',headers:{Accept:'image/jpeg,image/png,image/webp'},redirect:'error',signal,credentials:'omit'});
+        if(response.status===404)return null;
+        if(!response.ok)throw new IntegrationError('MEDIA_UNAVAILABLE',true);
+        bytes=await boundedBody(response,512*1024,signal);
+      }catch(error){if(error instanceof IntegrationError)throw error;throw new IntegrationError('PROVIDER_TIMEOUT',true);}
+    }
+    return {bytes,mimeType:avatarMime(bytes)};
   }
   async recoverMessage(a:ManagedAccount,m:RemoteMessage):Promise<RemoteMessage>{
     this.authorize(a);if(!m.encryptedAddon||!m.replyTo||!m.contentUnavailable)return m;

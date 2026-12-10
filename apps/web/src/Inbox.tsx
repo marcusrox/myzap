@@ -1,7 +1,8 @@
 import { Fragment,useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { ConversationItem, ConversationPage, MessageItem, MessagePage, ReceiptCommand, ReceiptRequest, UserPreferences,SendCommand,SendCapabilities,HistorySyncState } from '@myzap/contracts';
 import { api } from './api.js';
-import { Icon, avatarStyle } from './Icon.js';
+import { Icon } from './Icon.js';
+import { Avatar } from './Avatar.js';
 import { ImageMessage } from './ImageMessage.js';
 import {Composer,NewConversation,sendErrors,type Draft} from './Composer.js';
 
@@ -275,7 +276,7 @@ export function Inbox({account,onConversationChange,onOpenSettings,onLogout,rend
       {loading&&<p role="status">Carregando conversas…</p>}
       {!loading&&!conversations.length&&<p className="inbox-empty">Nenhuma conversa no histórico local.</p>}
       <nav ref={conversationList} aria-label="Lista de conversas" aria-busy={loadingMore}>{conversations.map(c=><button ref={selected?.id===c.id?conversationButton:undefined} key={c.id} data-conversation-id={c.id} className={`conversation ${selected?.id===c.id?'active':''}`} onClick={()=>setSelected(c)} aria-current={selected?.id===c.id?'page':undefined}>
-        <span className="avatar" style={avatarStyle(c.id)} aria-hidden="true">{c.kind==='group'?<Icon name="group"/>:title(c).slice(0,1)}</span><span className="conversation-copy"><strong>{title(c)}</strong><small>{c.kind==='group'?'Grupo · ':''}{c.preview??'Sem mensagens'}</small></span><span className="conversation-meta"><time>{time(c.activityAt)}</time>{c.unreadCount>0&&<b aria-label={`${c.unreadCount} não lidas`}>{c.unreadCount}</b>}</span>
+        <Avatar account={account} id={c.id} kind={c.kind} name={title(c)}/><span className="conversation-copy"><strong>{title(c)}</strong><small>{c.kind==='group'?'Grupo · ':''}{c.preview??'Sem mensagens'}</small></span><span className="conversation-meta"><time>{time(c.activityAt)}</time>{c.unreadCount>0&&<b aria-label={`${c.unreadCount} não lidas`}>{c.unreadCount}</b>}</span>
       </button>)}{conversationCursor&&<div ref={conversationEnd} className="conversation-pagination">
         {loadingMore?<p role="status"><Icon name="refresh" className="is-spinning"/>Carregando mais conversas…</p>:moreError?<><p role="alert">Não foi possível carregar mais conversas.</p><button className="secondary" disabled={!online||refreshingList} onClick={()=>void moreConversations(true)}>Tentar novamente</button></>:!online?<p>Conecte-se à internet para carregar mais.</p>:null}
       </div>}</nav>
@@ -285,7 +286,7 @@ export function Inbox({account,onConversationChange,onOpenSettings,onLogout,rend
       </div>
     </aside>
     <section className="conversation-view" aria-label={selected?title(selected):'Selecione uma conversa'}>{selected?<>
-      <div className="chat-heading"><button className="chat-icon-button back" aria-label="Voltar" title="Voltar às conversas" onClick={()=>{setSelected(null);conversationButton.current?.focus();}}><Icon name="back"/></button><div className="chat-identity"><span className="avatar chat-avatar" style={avatarStyle(selected.id)} aria-hidden="true">{selected.kind==='group'?<Icon name="group"/>:title(selected).slice(0,1)}</span><div><h3 title={title(selected)}>{title(selected)}</h3><span className="chat-subtitle">{!online?'Sem internet':selected.kind==='group'?'Grupo':connectionStatus==='connected'?'WhatsApp conectado':'Histórico local'}</span></div></div>
+      <div className="chat-heading"><button className="chat-icon-button back" aria-label="Voltar" title="Voltar às conversas" onClick={()=>{setSelected(null);conversationButton.current?.focus();}}><Icon name="back"/></button><div className="chat-identity"><Avatar account={account} id={selected.id} kind={selected.kind} name={title(selected)} compact/><div><h3 title={title(selected)}>{title(selected)}</h3><span className="chat-subtitle">{!online?'Sem internet':selected.kind==='group'?'Grupo':connectionStatus==='connected'?'WhatsApp conectado':'Histórico local'}</span></div></div>
         <ConversationMenu key={selected.id} canRead={!!preferences?.receiptsAvailable} onSettings={onOpenSettings} onLogout={onLogout} onRead={()=>{const ids=messages.filter(m=>visible.current.has(m.id)&&m.direction==='incoming'&&m.contentState==='available').map(m=>m.id).slice(0,100);if(ids.length&&window.confirm('Enviar confirmação de leitura das mensagens exibidas ao WhatsApp?'))void receipt(ids,'read','explicit');}}/></div>
       <div ref={pane} className="messages" onScroll={()=>{const e=pane.current!;nearBottom.current=e.scrollHeight-e.scrollTop-e.clientHeight<80;if(nearBottom.current)setNewMessages(false);}}>
         {messageCursor&&<div ref={messageStart} className="message-history">

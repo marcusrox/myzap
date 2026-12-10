@@ -9,6 +9,21 @@ fixo em 07/12/2026. Evidências e limites estão em docs/ETAPA_3.md. Implantaç�
 fica para depois. A etapa 4 entrega conversas, áudio, SSE e PWA em homologação
 móvel. Notificações e envio permanecem na etapa 5.
 
+## Avatares de contatos e grupos
+
+A lista de conversas e o cabeçalho exibem as fotos disponíveis na sessão WAHA.
+Sem foto ou em caso de falha, permanecem a inicial do contato e o ícone do grupo.
+As imagens são carregadas sob demanda por uma rota autenticada do MyZap; URLs
+externas e a chave WAHA não são entregues ao navegador.
+
+A migration `010_avatars` cria o cache persistente no SQLite. Execute
+`pnpm db:migrate --db ./data/myzap.sqlite` com a API parada antes de iniciar a versão atualizada.
+Fotos ficam em cache por 24 horas, ausência de foto por uma hora e falhas por
+cinco minutos. O cache guarda até 128 entradas no total, com até 512 KiB por
+imagem (JPEG, PNG ou WebP), removendo entradas antigas quando necessário.
+As consultas não forçam atualização do cache do WAHA e há no máximo duas buscas
+simultâneas. O navegador mantém a política `no-store` das rotas privadas.
+
 ## Requisitos
 
 - Node.js 24 LTS e pnpm 11.25.0 (fixado em packageManager).

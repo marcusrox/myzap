@@ -19,6 +19,7 @@ export interface QrChallenge { qr:{mimeType:'image/png';dataBase64:string}; expi
 export interface CodeChallenge { code:string;expiresAt:string|null }
 export interface SessionConfiguration { name:string; start:false; config:{metadata:Record<string,string>;webhooks:{url:string;events:string[];hmac:{key:string};retries:{delaySeconds:number;attempts:number;policy:'exponential'}}[]} }
 export interface WhatsAppReadGateway {
+  getConversationAvatar?(a:ManagedAccount,c:Conversation):Promise<{bytes:Buffer;mimeType:string}|null>;
   getSession(a:ManagedAccount):Promise<RemoteSession|null>;
   listConversations(a:ManagedAccount,offset:number,limit:number):Promise<RemoteConversation[]>;
   getConversationInfo?(a:ManagedAccount,c:Conversation):Promise<{name:string|null;aliases:string[];nameRank?:number}>;

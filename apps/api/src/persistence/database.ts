@@ -12,7 +12,9 @@ import * as variants from './migrations/006_media_variants.js';
 import * as identity from './migrations/007_conversation_identity.js';
 import * as participants from './migrations/008_participant_names.js';
 import * as outbound from './migrations/009_outbound.js';
+import * as avatars from './migrations/010_avatars.js';
 export interface Database {
+  avatar_cache:{account_id:string;conversation_id:string;bytes:Buffer|null;mime_type:string|null;expires_at:string;checked_at:string};
   outbound_commands:{sequence:Generated<number>;id:string;account_id:string;conversation_id:string;request_key:string;session_hash:string;text:string;request_fingerprint:string;reply_to:string|null;status:string;remote_id:string|null;message_id:string|null;last_error:string|null;created_at:string;updated_at:string};
   users: { id: string; email_normalized: string; password_hash: string; created_at: string; updated_at: string };
   invitations: { id: string; email_normalized: string; token_hash: string; expires_at: string; consumed_at: string | null; created_at: string };
@@ -63,7 +65,7 @@ export function openDatabase(path: string) {
   } };
 }
 export type Connection = ReturnType<typeof openDatabase>;
-export const migrations = { '001_initial': initial, '002_session_lifecycle':lifecycle, '003_inbox_jobs':inbox, '004_message_store':messages, '005_pwa':pwa, '006_media_variants':variants, '007_conversation_identity':identity, '008_participant_names':participants, '009_outbound':outbound };
+export const migrations = { '001_initial': initial, '002_session_lifecycle':lifecycle, '003_inbox_jobs':inbox, '004_message_store':messages, '005_pwa':pwa, '006_media_variants':variants, '007_conversation_identity':identity, '008_participant_names':participants, '009_outbound':outbound, '010_avatars':avatars };
 export async function migrate(connection: Connection): Promise<void> {
   const migrator = new Migrator({ db: connection.db, provider: { getMigrations: async () => migrations } });
   const result = await migrator.migrateToLatest();
