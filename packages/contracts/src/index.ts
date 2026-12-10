@@ -19,6 +19,7 @@ export interface MessageComment {id:string;name:string;body:string|null;sentAt:s
 export interface QuotedMessage {id:string;type:string;body:string|null;contentState:string;mediaId:string|null}
 export interface MessageItem {id:string;direction:string|null;participant:string|null;participantName?:string|null;type:string;contentState:string;body:string|null;sentAt:string|null;editedAt:string|null;revokedAt:string|null;ack:number|null;ackError:boolean;replyTo:string|null;quotedMessage?:QuotedMessage|null;publication?:{id:string;type:string;body:string|null;contentState:string}|null;reactions?:MessageReaction[];comments?:MessageComment[];mediaId:string|null;mimeType:string|null;seenAt:string|null}
 export interface ConversationPage {items:ConversationItem[];nextCursor:string|null;syncStatus:string;lastSyncedAt:string|null}
+export interface HistorySyncState {status:string;coverage:string;lastSuccessAt:string|null;progress:{conversations?:number}|null;lastError:string|null}
 export interface MessagePage {items:MessageItem[];nextCursor:string|null;coverage:string;conversation?:Pick<ConversationItem,'id'|'name'|'kind'|'displayName'>}
 export interface UserPreferences {sendReadReceipts:boolean;sendPlayedReceipts:boolean;revision:number;receiptsAvailable:boolean}
 export const messageIdsSchema=z.object({messageIds:z.array(z.string().uuid()).min(1).max(100)}).strict();

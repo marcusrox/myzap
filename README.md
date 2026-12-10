@@ -85,6 +85,12 @@ passar o mouse. **Sair** fica na seção **Sua conta** de Configurações. O sta
 inicial de verificação ocupa o mesmo espaço do status de WhatsApp conectado.
 Na lista, o canal de atualizações exibe **Conectado** ao abrir ou reconectar,
 sem esperar novas mensagens, e revalida os dados após restabelecer a conexão.
+O aviso do histórico consulta o estado de sincronização do servidor: ainda não
+sincronizado, sincronizando, falha, parcial ou importado. **Histórico importado**
+indica a conclusão da importação disponível, sem garantir todas as mensagens
+antigas do WhatsApp. Sem rede, mostra **Histórico local**; se a consulta falhar,
+mostra **Histórico não verificado** e mantém as conversas disponíveis. A dica do
+aviso informa a última importação concluída quando essa data estiver disponível.
 
 Dentro da conversa, mensagens antigas são carregadas automaticamente ao se
 aproximar do topo, mantendo a mensagem em leitura na mesma posição. A conversa

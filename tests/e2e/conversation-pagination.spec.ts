@@ -25,7 +25,7 @@ test('automatically pages once near the list end, preserves scroll, deduplicates
 test('retains existing conversations on a page error, keeps history sync and retries only explicitly',async({page,context})=>{
   let attempts=0,syncs=0;
   await page.route(route,r=>{if(!new URL(r.request().url()).searchParams.has('cursor'))return r.fulfill({json:response(conversations.slice(0,30),'second')});attempts++;return attempts===1?r.fulfill({status:503,json:{error:'Synthetic unavailable'}}):r.fulfill({json:response(conversations.slice(29,60),null)});});
-  await page.route(/\/api\/accounts\/[^/]+\/sync$/,r=>{syncs++;return r.fulfill({json:{jobId:'synthetic-sync',status:'pending'}});});
+  await page.route(/\/api\/accounts\/[^/]+\/sync$/,r=>{if(r.request().method()==='GET')return r.fulfill({json:{status:'done',coverage:'partial',lastSuccessAt:null,progress:null,lastError:null}});syncs++;return r.fulfill({json:{jobId:'synthetic-sync',status:'pending'}});});
   await login(page);await end(page);await expect(page.getByRole('alert').filter({hasText:'Não foi possível carregar mais conversas.'})).toBeVisible();await expect(page.locator('.conversation')).toHaveCount(30);
   const retry=page.getByRole('button',{name:'Tentar novamente',exact:true});await expect(retry).toBeInViewport();await page.screenshot({path:'test-results/automatic-conversations-retry.png'});
   await page.getByRole('navigation',{name:'Lista de conversas'}).evaluate(el=>{el.scrollTop=0;});await end(page);expect(attempts).toBe(1);

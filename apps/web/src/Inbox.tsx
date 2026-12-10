@@ -1,5 +1,5 @@
 import { Fragment,useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import type { ConversationItem, ConversationPage, MessageItem, MessagePage, ReceiptCommand, ReceiptRequest, UserPreferences,SendCommand,SendCapabilities } from '@myzap/contracts';
+import type { ConversationItem, ConversationPage, MessageItem, MessagePage, ReceiptCommand, ReceiptRequest, UserPreferences,SendCommand,SendCapabilities,HistorySyncState } from '@myzap/contracts';
 import { api } from './api.js';
 import { Icon, avatarStyle } from './Icon.js';
 import { ImageMessage } from './ImageMessage.js';
@@ -8,6 +8,17 @@ import {Composer,NewConversation,sendErrors,type Draft} from './Composer.js';
 const time=(value:string|null)=>value?new Intl.DateTimeFormat('pt-BR',{hour:'2-digit',minute:'2-digit'}).format(new Date(value)):'';
 const title=(c:ConversationItem)=>c.name||c.displayName||(c.kind==='group'?'Grupo sem nome':'Conversa sem nome');
 const appendConversations=(current:ConversationItem[],incoming:ConversationItem[])=>{const ids=new Set(current.map(c=>c.id));return [...current,...incoming.filter(c=>{if(ids.has(c.id))return false;ids.add(c.id);return true;})];};
+function historyStatus(sync:HistorySyncState|null,loading:boolean,online:boolean){
+  if(!online)return {label:'Histórico local',hint:'Sem internet. Exibindo o histórico já importado.'};
+  if(!sync)return {label:loading?'Verificando histórico…':'Histórico não verificado',hint:'Não foi possível confirmar a situação da importação.'};
+  const last=sync.lastSuccessAt&&Number.isFinite(Date.parse(sync.lastSuccessAt))?` Última importação concluída: ${new Date(sync.lastSuccessAt).toLocaleString('pt-BR')}.`:'';
+  if(sync.status==='never')return {label:'Histórico ainda não sincronizado',hint:'A primeira importação ainda não foi realizada.'};
+  if(sync.status==='pending')return {label:'Sincronizando histórico…',hint:'A importação está na fila ou em andamento.'+last};
+  if(sync.status==='failed')return {label:'Falha na sincronização',hint:'O histórico já importado continua disponível. Use Atualizar histórico para tentar novamente.'+last};
+  if(sync.status==='done'&&sync.coverage==='partial')return {label:'Histórico parcial',hint:'A importação terminou com limites ou conteúdo não suportado; mensagens antigas podem não ter sido importadas.'+last};
+  if(sync.status==='done'&&sync.coverage==='available')return {label:'Histórico importado',hint:'Importação concluída para o histórico disponibilizado pelo WhatsApp. Não garante todas as mensagens antigas.'+last};
+  return {label:'Histórico não verificado',hint:'A cobertura do histórico não pôde ser confirmada.'+last};
+}
 type MessageAnchor={id:string;offset:number;scrollTop:number;scrollHeight:number};
 const captureMessageAnchor=(root:HTMLDivElement|null):MessageAnchor|null=>{if(!root)return null;const top=root.getBoundingClientRect().top,first=[...root.querySelectorAll<HTMLElement>('[data-message-id]')].find(el=>el.getBoundingClientRect().bottom>top);return first?{id:first.dataset.messageId!,offset:first.getBoundingClientRect().top-top,scrollTop:root.scrollTop,scrollHeight:root.scrollHeight}:null;};
 const commandLabels:Record<string,string>={pending:'Confirmação pendente…',done:'Confirmação enviada.',failed:'Não foi possível enviar a confirmação.',cancelled:'Confirmação cancelada pela preferência atual.',unknown:'Resultado da confirmação desconhecido. Não reenviamos automaticamente.'};
@@ -99,7 +110,8 @@ export function Inbox({account,onConversationChange,onOpenSettings,onLogout,rend
   const [reactionMessage,setReactionMessage]=useState<string|null>(null);
   const [commentMessage,setCommentMessage]=useState<string|null>(null);
   const [error,setError]=useState(''),[notice,setNotice]=useState(''),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
-  const [online,setOnline]=useState(navigator.onLine),[stream,setStream]=useState('Conectando…'),[syncStatus,setSyncStatus]=useState(''),[connectionStatus,setConnectionStatus]=useState(''),[newMessages,setNewMessages]=useState(false);
+  const [online,setOnline]=useState(navigator.onLine),[stream,setStream]=useState('Conectando…'),[historySync,setHistorySync]=useState<HistorySyncState|null>(null),[connectionStatus,setConnectionStatus]=useState(''),[newMessages,setNewMessages]=useState(false);
+  const syncStatus=historySync?.status??'',history=historyStatus(historySync,loading,online);
   const currentConversations=useRef(conversations);currentConversations.current=conversations;
   const pane=useRef<HTMLDivElement>(null),selection=useRef(selected),currentMessages=useRef(messages),prefs=useRef(preferences);
   selection.current=selected;currentMessages.current=messages;prefs.current=preferences;
@@ -114,14 +126,14 @@ export function Inbox({account,onConversationChange,onOpenSettings,onLogout,rend
     try {
       do {
         refreshAgain.current=false;const current=selection.current;
-        const [page,p,connection,capabilities]=await Promise.all([request<ConversationPage>(`/accounts/${account}/conversations`),request<UserPreferences>('/preferences'),request<{status:string|null;lastError:string|null}>(`/accounts/${account}/overview`),request<SendCapabilities>(`/accounts/${account}/send-capabilities`)]);
+        const [page,p,connection,capabilities,sync]=await Promise.all([request<ConversationPage>(`/accounts/${account}/conversations`),request<UserPreferences>('/preferences'),request<{status:string|null;lastError:string|null}>(`/accounts/${account}/overview`),request<SendCapabilities>(`/accounts/${account}/send-capabilities`),request<HistorySyncState>(`/accounts/${account}/sync`).catch(()=>null)]);
         setSendCapabilities(capabilities);
         let fresh=appendConversations([],page.items),listCursor=page.nextCursor;const wantedConversations=Math.max(30,currentConversations.current.length),visited=new Set<string>();
         while(listCursor&&fresh.length<wantedConversations){if(visited.has(listCursor))throw new Error('Não foi possível atualizar as conversas.');visited.add(listCursor);const older:ConversationPage=await request<ConversationPage>(`/accounts/${account}/conversations?cursor=${encodeURIComponent(listCursor)}`);fresh=appendConversations(fresh,older.items);listCursor=older.nextCursor;}
         const nav=conversationList.current;listAnchor.current=null;
         if(nav&&nav.clientHeight>0&&nav.scrollTop>0){const top=nav.getBoundingClientRect().top,first=[...nav.querySelectorAll<HTMLElement>('[data-conversation-id]')].find(el=>el.getBoundingClientRect().bottom>top);if(first)listAnchor.current={id:first.dataset.conversationId!,offset:first.getBoundingClientRect().top-top,scrollTop:nav.scrollTop};}
         currentConversations.current=fresh;cursorRef.current=listCursor;
-        setConversations(fresh);setConversationCursor(listCursor);if(!listCursor){moreFailed.current=false;setMoreError(false);}setPreferences(old=>!old||p.revision>=old.revision?p:old);setSyncStatus(page.syncStatus);setConnectionStatus(connection.lastError?'unavailable':connection.status??'');
+        setConversations(fresh);setConversationCursor(listCursor);if(!listCursor){moreFailed.current=false;setMoreError(false);}setPreferences(old=>!old||p.revision>=old.revision?p:old);setHistorySync(sync);setConnectionStatus(connection.lastError?'unavailable':connection.status??'');
         if(current){
           const outgoing=await request<{items:SendCommand[]}>(`/accounts/${account}/conversations/${current.id}/send-commands`);
           const wanted=Math.max(30,currentMessages.current.length),oldest=currentMessages.current[0],seen=new Set<string>(),visited=new Set<string>();let cursor:string|null=null;const all:MessageItem[]=[];let nextConversation:MessagePage["conversation"];
@@ -252,7 +264,7 @@ export function Inbox({account,onConversationChange,onOpenSettings,onLogout,rend
       {preferenceError&&<p className="error" role="alert">{preferenceError}</p>}
     </section>)}
     <aside className="conversation-list"><div className="inbox-heading"><h2><Icon name="chat"/>Conversas</h2><div className="inbox-heading-actions"><button className="secondary" aria-label="Nova conversa" title="Nova conversa" disabled={!online||!sendCapabilities.newConversation||connectionStatus!=='connected'} onClick={()=>setNewConversation(true)}><Icon name="more"/></button></div></div>
-      <p className={`connection-state ${online&&connectionStatus==='connected'?'is-online':'needs-attention'}`} role="status"><span className="status-dot" aria-hidden="true"/>{!online?'Sem conexão com a rede':connectionStatus==='connected'?stream:connectionStatus==='unavailable'?'WhatsApp indisponível · histórico local':'Verifique o vínculo do WhatsApp'} · Histórico parcial{syncStatus==='failed'?' · Falha na sincronização':''}</p>
+      <p className={`connection-state ${online&&connectionStatus==='connected'?'is-online':'needs-attention'}`} role="status"><span className="status-dot" aria-hidden="true"/>{!online?'Sem conexão com a rede':connectionStatus==='connected'?stream:connectionStatus==='unavailable'?'WhatsApp indisponível':'Verifique o vínculo do WhatsApp'} · <span className="history-status" title={history.hint}>{history.label}</span></p>
       {loading&&<p role="status">Carregando conversas…</p>}
       {!loading&&!conversations.length&&<p className="inbox-empty">Nenhuma conversa no histórico local.</p>}
       <nav ref={conversationList} aria-label="Lista de conversas" aria-busy={loadingMore}>{conversations.map(c=><button ref={selected?.id===c.id?conversationButton:undefined} key={c.id} data-conversation-id={c.id} className={`conversation ${selected?.id===c.id?'active':''}`} onClick={()=>setSelected(c)} aria-current={selected?.id===c.id?'page':undefined}>

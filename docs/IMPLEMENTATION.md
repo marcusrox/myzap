@@ -242,6 +242,25 @@ confere a remoção de Reconectando e a consulta de recuperação.
 Verificação: lint, tipos, build web e 23 E2E aprovados. Arquivos públicos e service
 worker conferidos contra o build final; testes físicos de envio/recibos pendentes.
 
+Em 10/12/2026, o aviso fixo Histórico parcial foi substituído pela leitura do
+GET /accounts/:id/sync já disponível. O contrato compartilhado HistorySyncState
+documenta sua resposta sem alterar a API ou o banco. A interface distingue never,
+pending, failed e done, consultando coverage apenas quando a importação termina.
+Done/partial exibe Histórico parcial; done/available exibe Histórico importado,
+com explicação de que a disponibilidade no WhatsApp não garante o passado completo.
+Sem rede exibe Histórico local; falha de consulta ou valores desconhecidos exibem
+Histórico não verificado. Data da última conclusão disponível na dica do aviso.
+SSE/reconexão revalidam o estado; a paginação local não determina a cobertura.
+O botão Atualizar histórico usa o mesmo estado consultado. Testes de envio e
+recibos nos aparelhos continuam pendentes.
+Verificação: lint, tipos e build web aprovados. Dos 25 cenários E2E, 24 passaram
+na execução geral; o mock do cenário restante foi ajustado para distinguir a nova
+consulta GET do comando POST de sincronização, e esse cenário passou ao repetir.
+Os dois novos cenários cobrem estados/cobertura, atualização após solicitar sync,
+offline, falha da consulta, recuperação e descarte de uma cobertura antiga após
+nova falha. Captura móvel inspecionada; arquivos públicos e service worker
+conferidos contra o build local.
+
 - Web Push por dispositivo, preferências e limpeza de inscrições inválidas.
 - Texto, respostas citadas, nova conversa por número, imagens/documentos e gravação de áudio.
 - Estados de envio, reconciliação de resultado ambíguo e prevenção de cliques duplicados.
