@@ -33,7 +33,7 @@ export function ConnectionPanel({accounts,onAccountChange}:{accounts:PublicAccou
   async function pairing(event:FormEvent){event.preventDefault();if(!id||busy)return;setBusy(true);setError('');actionAbort.current=new AbortController();
     try{const value=await api<{code:string}>(`/accounts/${id}/connection/pairing-code`,{phoneNumber:phone},actionAbort.current.signal);if(alive.current)setCode(value.code);}
     catch(e){if(alive.current)setError(e instanceof Error?e.message:'Não foi possível gerar o código.');}finally{if(alive.current){setPhone('');setBusy(false);}}}
-  return <div className={'connection-panel'+(info?.status==='connected'?' is-connected':'')}>{!id?<div className="empty"><span aria-hidden="true">↗</span><h3>Nenhuma conta vinculada</h3><p>Conecte sua conta pelo aplicativo oficial do WhatsApp.</p>
+  return <div className={'connection-panel'+(id&&(!info||info.status==='connected')?' is-status-only':'')}>{!id?<div className="empty"><span aria-hidden="true">↗</span><h3>Nenhuma conta vinculada</h3><p>Conecte sua conta pelo aplicativo oficial do WhatsApp.</p>
     <button onClick={connect} disabled={!canConnect||busy}>{busy?'Preparando…':'Conectar WhatsApp'}</button>{!canConnect&&<p>A conexão de novas contas ainda está indisponível.</p>}</div>:<div className="empty">
       <h3>{info?.status?labels[info.status]??'Verificando conexão':'Verificando conexão'}</h3>
       {info?.status==='awaiting_link'&&<p>Abra Dispositivos conectados no WhatsApp e autorize esta conexão.</p>}

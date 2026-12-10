@@ -17,5 +17,6 @@ test('creates an exclusive session, presents QR, resumes expired link and connec
   expect(await page.evaluate(()=>[localStorage.length,sessionStorage.length])).toEqual([0,0]);
   await page.screenshot({path:'test-results/stage2-connected-mobile.png',fullPage:true});
   await page.getByRole('button',{name:'Fechar configurações'}).click();
+  await page.getByRole('button',{name:'Configurações',exact:true}).click();
   await page.getByRole('button',{name:'Sair',exact:true}).click();await expect(page.getByRole('heading',{name:'Entre no MyZap'})).toBeVisible();
 });

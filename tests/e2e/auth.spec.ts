@@ -21,7 +21,8 @@ test('invitation, registration, login, empty account list and logout on mobile',
   await page.getByRole('button', { name: 'Fechar configurações' }).click();
   await page.screenshot({ path: 'test-results/stage1-mobile.png', fullPage: true });
   await page.reload(); await expect(page.getByRole('heading', { name: 'Suas conversas começam aqui' })).toBeVisible();
-  await page.getByRole('button', { name: 'Sair', exact: true }).click();
+  await page.getByRole('button', { name: 'Configurações', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Configurações', exact: true }).getByRole('button', { name: 'Sair', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Entre no MyZap' })).toBeVisible();
   await expect.poll(() => page.evaluate(() => ({ local: localStorage.length, session: sessionStorage.length, cookie: document.cookie }))).toEqual({ local: 0, session: 0, cookie: '' });
   await page.reload(); await expect(page.getByRole('heading', { name: 'Entre no MyZap' })).toBeVisible();

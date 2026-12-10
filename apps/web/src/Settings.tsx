@@ -11,8 +11,8 @@ export function readTheme(userId?: string): Theme {
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 
-export function Settings({ email, theme, onTheme, onClose, children, receipts }: {
-  email: string; theme: Theme; onTheme: (theme: Theme) => void; onClose: () => void; children: ReactNode; receipts?: ReactNode;
+export function Settings({ email, theme, onTheme, onClose, children, receipts, onLogout, logoutBusy }: {
+  email: string; theme: Theme; onTheme: (theme: Theme) => void; onClose: () => void; children: ReactNode; receipts?: ReactNode; onLogout: () => void; logoutBusy: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -31,7 +31,7 @@ export function Settings({ email, theme, onTheme, onClose, children, receipts }:
         </fieldset>
       </section>
       {receipts}
-      <section><h3 className="settings-section-title"><Icon name="user"/>Sua conta</h3><p className="identity">{email}</p>{children}</section>
+      <section><h3 className="settings-section-title"><Icon name="user"/>Sua conta</h3><p className="identity">{email}</p>{children}<button className="secondary settings-logout" onClick={onLogout} disabled={logoutBusy}><Icon name="logout"/>Sair</button></section>
       <section><h3 className="settings-section-title"><Icon name="download"/>Instalar o MyZap</h3><p className="hint">No iPhone: Compartilhar → Adicionar à Tela de Início. No Android: use a opção Instalar do navegador.</p></section>
     </div>
   </dialog>;

@@ -36,7 +36,8 @@ test('compact inbox and per-user appearance persist across reload and login', as
   await page.getByRole('button', { name: 'Voltar', exact: true }).click();
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.screenshot({ path: 'test-results/appearance-desktop-dark.png' });
-  await page.getByRole('button', { name: 'Sair', exact: true }).click();
+  await page.getByRole('button', { name: 'Configurações', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Configurações', exact: true }).getByRole('button', { name: 'Sair', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Entre no MyZap' })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await login();

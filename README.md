@@ -80,6 +80,9 @@ A interface mantém o topo e a lista de conversas compactos no celular. O botão
 WhatsApp e instruções de instalação. A lista de conversas não tem mais um painel
 ou botão separado de Preferências. Alterações de recibos mantêm a autorização
 explícita para reprodução e não confirmam retroativamente mensagens já abertas.
+O acesso a Configurações no topo usa apenas o ícone, com nome acessível e dica ao
+passar o mouse. **Sair** fica na seção **Sua conta** de Configurações. O status
+inicial de verificação ocupa o mesmo espaço do status de WhatsApp conectado.
 
 Dentro da conversa, mensagens antigas são carregadas automaticamente ao se
 aproximar do topo, mantendo a mensagem em leitura na mesma posição. A conversa

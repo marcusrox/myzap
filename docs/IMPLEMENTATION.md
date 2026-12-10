@@ -221,6 +221,18 @@ recuperação do salvamento, recusa/aceite do aviso de áudio e estado offline.
 Capturas móveis nos temas claro/escuro inspecionadas. Testes físicos de envio e
 recibos continuam pendentes.
 
+Em 10/12/2026, a verificação inicial e o estado conectado passaram a compartilhar
+fonte, largura e espaçamento, evitando mudança de tamanho ao abrir Configurações.
+O topo principal mantém somente o ícone de Configurações com nome acessível e
+tooltip; Sair foi movido desse topo para Sua conta dentro de Configurações.
+Verificação: lint, tipos e build web aprovados. A execução completa aprovou os
+21 cenários existentes; o novo cenário detectou uma variação de largura do título,
+corrigida com ocupação da largura disponível. Os três cenários de configurações e
+conexão foram então aprovados, incluindo comparação exata de dimensões/fonte antes
+e depois da resposta nos viewports 390×844 e 1280×900 e saída pela nova localização.
+Captura móvel inspecionada; arquivos públicos e service worker conferidos contra o
+build final. Testes físicos de envio e recibos permanecem pendentes.
+
 - Web Push por dispositivo, preferências e limpeza de inscrições inválidas.
 - Texto, respostas citadas, nova conversa por número, imagens/documentos e gravação de áudio.
 - Estados de envio, reconciliação de resultado ambíguo e prevenção de cliques duplicados.
